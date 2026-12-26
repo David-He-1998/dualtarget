@@ -1,6 +1,6 @@
 # Degrader search
 
-The search finds existing compounds for protein pairs that pass the synthetic-lethality (SL) or RIPTAC-like safety screen. It reports per-target coverage and evidence for shared compounds so the literature stage can assess established dual-target strategies. The lookup uses local exports and the curated dual-target table. [Workflow](workflow.md#search-existing-degraders)
+The search finds existing compounds for protein pairs that pass the synthetic-lethality (SL) or RIPTAC-like safety screen. It reports per-target coverage and evidence for shared compounds from local exports and the curated dual-target table. The web runner uses the report to score all eligible assessments. Users can then select fully covered pairs for conjugation review. [Workflow](workflow.md#search-existing-degraders)
 
 ## External input and final output
 

@@ -3,9 +3,11 @@
 ## Objective
 
 Develop a functional computational demo within 20 days for researchers in research institutes and small biotechnology companies. Given a cancer type, identify target protein pairs (synthetic lethality or Regulated induced proximity targeting chimeras (RIPTAC)-like pairs) with acceptable preliminary target safety and existing individual molecular glues or proteolysis-targeting chimera (PROTACs) that could serve as starting materials for future conjugation research. Established dual-target compounds are reported for context, not prioritized as new opportunities. No novel glue design, synthesis or mandatory molecular docking is included.
-Future development may include spatial proximity, whole genome scan for sythetic lethality...
+Future development may include spatial proximity, whole genome scan for synthetic lethality...
 
 ## Workflow
+
+In Streamlit, choose **Synthetic lethality**, **RIPTAC-like**, or **Both pathways** before running a screen. The per-pathway candidate limit applies before safety screening. The web runner continues from discovery through safety, degrader lookup, and scoring. [Web runner](../tools/web/jobs.py)
 
 ```mermaid
 flowchart TD
@@ -37,17 +39,9 @@ flowchart TD
     P --> Q
 
     Q --> R[Search existing degraders]
-    R --> S{Both targets covered?}
-
-    S -->|No| T[Report incomplete coverage]
-    S -->|Yes| V{Established dual degrader in available evidence?}
-    V -->|Yes| W[Established reference cases]
-    V -->|No| X[Research opportunities]
-
-    W --> Y[Final report]
-    X --> Z[Rank research opportunities]
-    Z --> Y
-    T --> Y
+    R --> S[Record coverage and shared-degrader evidence]
+    S --> Z[Score and rank eligible assessments]
+    Z --> Y[Report ranked pairs and safety exclusion counts]
     M --> Y
     N --> Y
 
@@ -68,7 +62,7 @@ The implemented pathway takes an OncoTree cancer code and ranks candidate pairs 
 2. **Generate directed pairs.** Each pair contains two distinct proteins. An **orientation** assigns one protein as anchor and the other as effector. When both proteins qualify for both roles, the module considers both directions.
 3. **Rank the orientations.** Biological tiers reflect which roles each protein can support. HPA annotations show whether the proteins have an annotated cell compartment in common. DepMap co-expression measures how often both genes meet their RNA cutoffs in the same models. The joint measure also checks effector dependency in those models.
 
-Run `python -m tools.riptac.candidates LUAD --limit 10` to produce a ranked JSON shortlist for review. The current run ends at this shortlist, with anchor safety recorded as `not_run`. [RIPTAC-like module details](RIPTAC_like_pairs.md) · [Command-line options](cli.md#riptac-like-pair-generation)
+Run `python -m tools.riptac.candidates LUAD --limit 10` to produce a ranked JSON shortlist for review. The standalone command ends at the shortlist and records anchor safety as `not_run`. The web runner passes the shortlist to anchor safety screening. [RIPTAC-like module details](RIPTAC_like_pairs.md) · [Command-line options](cli.md#riptac-like-pair-generation)
 
 ### Tumor-to-normal expression specificity (SL)
 
@@ -80,7 +74,7 @@ Pass ranked SL pairs to `screen_sl_safety(pairs, disease=None)` before degrader 
 
 Exclude the pair if either target has a genetic red flag. Other concerns, missing evidence, and source errors remain visible in the assessments and do not trigger exclusion on their own. Pass `eligible_pairs` to degrader lookup. Keep `excluded_pairs` and their flag evidence for reporting. [Safety checker guide](safety_checker.md#sl-pair-safety-screen)
 
-For downstream prioritization, each target with complete component evidence receives a normalized score out of 10. The pair carries the lower target score, or null if either target has insufficient scoring evidence.
+Each target with at least one available baseline component can receive a normalized score out of 10. The pair carries the lower target score, or null if either target lacks a score. Evidence status tracks completeness separately.
 
 ### Anchor safety (RIPTAC-like)
 
@@ -96,7 +90,7 @@ Search local MolGlueDB and TPDdb exports and the [curated dual-target table](../
 
 ### Optional degrader conjugation review
 
-After reading the pair report, users can select fully covered pairs by `pair_id` and run the standalone search against the saved degrader report. It writes a separate evidence report with linked reaction passages from original papers and patents, plus structural reaction leads. Scores and rank order are determined before this optional review. [Literature search guide](literature_search.md)
+After reading the pair report, users can select fully covered pairs in the Streamlit **Conjugation review** tab or pass their `pair_id` values to the standalone CLI with a saved degrader report. The review produces separate evidence with linked reaction passages from original papers and patents, plus structural reaction leads. Scores and rank order are determined before this optional review. [Literature search guide](literature_search.md)
 
 ## Pair scoring
 
@@ -124,6 +118,8 @@ Rank complete assessments first, then provisional assessments. A provisional sco
 
 ## Candidate categories
 
+These categories describe how to interpret the search evidence. The UI reports `both`, `one`, `neither`, or `unknown` coverage, together with any shared-degrader evidence. All safety-eligible assessments enter scoring.
+
 | Category | Description                                                                                                     |
 | -------- | --------------------------------------------------------------------------------------------------------------- |
 | A        | Individual degraders (molecular glues, PROTACs, etc.) for both targets; no established dual degrader identified |
@@ -141,11 +137,11 @@ Documentation checked 2026-12-06. Public access does not necessarily permit comm
 
 | Resource / documentation                                                                                                                                | Search approach                                                             | Access requirements                                                                                                                                                                                                        | Status                    |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| [SynLethDB 2.0](https://synlethdb.sist.shanghaitech.edu.cn/v2), [data access and manual description](https://pmc.ncbi.nlm.nih.gov/articles/PMC9216587/) | Disease search, REST or local CSV/JSON;                                     | Publication explicitly states no login for data access/download; public REST described, key requirements not explicitly stated; [licence][https://creativecommons.org/licenses/by/4.0/legalcode]                           | Verified, Use GET         |
+| [SynLethDB 2.0](https://synlethdb.sist.shanghaitech.edu.cn/v2), [data access and manual description](https://pmc.ncbi.nlm.nih.gov/articles/PMC9216587/) | Disease search, REST or local CSV/JSON;                                     | Publication explicitly states no login for data access/download; public REST described, key requirements not explicitly stated; [licence](https://creativecommons.org/licenses/by/4.0/legalcode)                           | Verified, Use GET         |
 | [2025 pan-cancer combinatorial CRISPR](https://doi.org/10.6084/m9.figshare.c.8043392), [paper](https://pmc.ncbi.nlm.nih.gov/articles/PMC12445041/)      | Filter processed interaction scores by cell line/cancer; use study criteria | Public Figshare supplementary collection; no API needed for manual download; Need citation                                                                                                                                 | Download CRISPR_scan.xlsx |
 | [SL Benchmark](https://zenodo.org/records/13691648), [code](https://github.com/JieZheng-ShanghaiTech/SL_benchmark)                                      | Skip, for future ML development                                             | Zenodo marks dataset open; split archives; newer version available                                                                                                                                                         | Verified                  |
 | [Paralog benchmarks](https://pmc.ncbi.nlm.nih.gov/articles/PMC12464814/)                                                                                | Skip, for future ML development                                             | Open paper; exact supplementary download requirements not confirmed                                                                                                                                                        | Verified                  |
-| [OncoTree](https://oncotree.mskcc.org/)                                                                                                                 | Cancer aliases and ontology IDs                                             | Public site; see [here](https://oncotree.mskcc.org/swagger/index.html#/TreeVersions) for API; Creative Commons Attribution 4.0 International License [here][https://github.com/cBioPortal/oncotree/blob/master/LICENSE.md] | Verified                  |
+| [OncoTree](https://oncotree.mskcc.org/)                                                                                                                 | Cancer aliases and ontology IDs                                             | Public site; see [here](https://oncotree.mskcc.org/swagger/index.html#/TreeVersions) for API; Creative Commons Attribution 4.0 International License [here](https://github.com/cBioPortal/oncotree/blob/master/LICENSE.md) | Verified                  |
 | [UniProt](https://www.uniprot.org/)                                                                                                                     | Protein IDs and aliases                                                     | API access requirements not confirmed in this check                                                                                                                                                                        |                           |
 | [HGNC REST guide](https://www.genenames.org/help/rest/)                                                                                                 | Gene symbols and ID mapping                                                 | Public REST examples without credentials; public data downloads                                                                                                                                                            |                           |
 
@@ -159,11 +155,11 @@ The protein checker uses gnomAD, HPA, Open Targets, and the local manual evidenc
 | [gnomAD](https://gnomad.broadinstitute.org/)                                                                                                       | Genetic constraint and loss-of-function tolerance | Browser publicly accessible; programmatic access requirements not confirmed. Citation required                                                                                                                     | Verified                                                                                                                                                |
 | [openFDA authentication](https://open.fda.gov/apis/authentication/)                                                                                | Adverse event reports, proceed without key        | Free key available; documented limits without key: 1,000/day/IP; with key: 120,000/day/key; both 240/min                                                                                                           | Verified                                                                                                                                                |
 | [ClinicalTrials.gov API v2](https://clinicaltrials.gov/data-api)                                                                                   | Trial findings, ignored                           | Public REST API; no key for public record retrieval                                                                                                                                                                | Verified                                                                                                                                                |
-| [DepMap data guide](https://depmap.org/portal/data_page/)                                                                                          | Cancer dependency and cell model metadata         | Public releases via Figshare; file-specific licenses (generally CC BY 4.0 for DepMap-generated data; [license guidance](https://forum.depmap.org/t/license-for-data-found-in-the-depmap-portal/130)); cite release | Download CRISPRGeneEffect.csv Model.csv CRISPRInferredCommonEssentials.csv OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv                           |
-| [HPA download](https://www.proteinatlas.org/about/download), [programmatic guide](https://www.proteinatlas.org/about/help/dataaccess)              | Normal/cancer expression and localization         | Public bulk downloads and Ensembl-ID XML/TSV/JSON endpoints; guide examples use no key; [license][https://creativecommons.org/licenses/by/4.0/]                                                                    | Verified. Download `normal_ihc_data.tsv.zip` `cancer_data.tsv.zip` `subcellular_location.tsv.zip` `cancer_cptac.tsv.zip` `rna_tissue_consensus.tsv.zip` |
+| [DepMap data guide](https://depmap.org/portal/data_page/)                                                                                          | Cancer dependency and cell model metadata         | Public releases via Figshare; file-specific licenses (generally CC BY 4.0 for DepMap-generated data; [license guidance](https://forum.depmap.org/t/license-for-data-found-in-the-depmap-portal/130)); cite release | Download CRISPRGeneEffect.csv Model.csv OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv                           |
+| [HPA download](https://www.proteinatlas.org/about/download), [programmatic guide](https://www.proteinatlas.org/about/help/dataaccess)              | Normal/cancer expression and localization         | Public bulk downloads and Ensembl-ID XML/TSV/JSON endpoints; guide examples use no key; [license](https://creativecommons.org/licenses/by/4.0/)                                                                    | Verified. Download `normal_ihc_data.tsv.zip` `cancer_data.tsv.zip` `subcellular_location.tsv.zip` `cancer_cptac.tsv.zip` `rna_tissue_consensus.tsv.zip` |
 | [Open Targets](https://platform.opentargets.org/)                                                                                                  | Supplementary target safety                       | Free platform, GraphQL and downloads; key not specified in reviewed material                                                                                                                                       | Verified                                                                                                                                                |
 | [UCSC Xena](https://xenabrowser.net/), TCGA, GTEx, CPTAC                                                                                           | Supplementary tumour/normal RNA or protein data   | Need citation (National cancer institute, [https://doi.org/10.1038/nbt.3772](https://doi.org/10.1038/nbt.3772), )                                                                                                  | Download `TcgaTargetGtex_rsem_gene_tpm.gz` `TcgaTargetGTEX_phenotype.txt.gz` `TCGA-GTEx-TARGET-gene-exp-counts.deseq2-normalized.log2.gz`               |
-| AZ PheWAS                                                                                                                                          | Index building                                    | [license][https://az.app.box.com/s/0lm0p95mdppv1c271c9fge8u0ilyos6j]                                                                                                                                               |                                                                                                                                                         |
+| AZ PheWAS                                                                                                                                          | Index building                                    | [license](https://az.app.box.com/s/0lm0p95mdppv1c271c9fge8u0ilyos6j)                                                                                                                                               |                                                                                                                                                         |
 
 
 ### Degraders, literature and availability
@@ -187,7 +183,7 @@ The protein checker uses gnomAD, HPA, Open Targets, and the local manual evidenc
 - Individual degraders, modality, structure, degradation evidence, recruited machinery, and reported chemical availability.
 - Pair IDs, pathway-specific score components and rank, and coverage. Use the pair IDs to select records for standalone conjugation review.
 - Separate conjugation report for selected pairs with search status, linked reaction passages, and structural leads.
-- Separate research opportunities, established references, incomplete coverage and excluded/flagged pairs.
+- Coverage and shared-degrader evidence for ranked eligible pairs, with safety exclusion counts by pathway in the UI.
 - Benchmark retrieval using known examples: BTK–GSPT1/GBD-9, AR–GSPT1/BWA-6047 and IKZF1–IKZF3 degraders.
 
 ## Validation
@@ -195,6 +191,6 @@ The protein checker uses gnomAD, HPA, Open Targets, and the local manual evidenc
 - Verify cancer and protein mapping, synergy retrieval, source record deduplication and safety exclusion.
 - Verify no degrader lookup occurs for safety-excluded pairs.
 - Verify individual and dual-target compound retrieval against known literature cases.
-- Check specificity calculations and confirm that shared catalog hits without same-model evidence stay outside Category C.
+- Check specificity calculations and verify that Category B is reserved for references with same-model evidence for degradation of both targets.
 - Verify pair ID selection and literature citations in the standalone search. Confirm that ranking produces the same output whether or not the standalone search runs.
 - Test complete cancer-query workflow, including empty results and missing evidence.

@@ -2,18 +2,7 @@
 
 ## External input and final output
 
-The pair evidence adapters receive a resolved cancer and its cell models from the [cancer resolution stage](cancer_resolution.md). The caller supplies the cancer query through the planned pipeline.
-
-The planned `tools.pipeline.search_target_pairs(cancer_query)` returns a JSON-serializable dictionary.
-
-| Field | Format |
-| --- | --- |
-| `query` | Original string. |
-| `resolution` | `CancerResolution` with the selected cancer or the reason the query could not be resolved. |
-| `cell_models` | List of matched `CellModel` records. |
-| `pairs` | List of ranked `TargetPair` records with two resolved proteins, supporting evidence, and a `cancer_context` assessment. |
-| `unresolved_pairs` | List of `UnresolvedPair` records with source gene identifiers and mapping diagnostics. |
-| `sources` | Object keyed by `depmap`, `crispr`, and `synlethdb`, each containing a `SourceReport`. |
+The pair evidence adapters receive a resolved cancer and its cell models from the [cancer resolution stage](cancer_resolution.md). The web runner's `discover_candidates()` retrieves the evidence, resolves and merges targets, and returns the ranked SL shortlist with the cancer, pathway counts, warnings, and any RIPTAC-like shortlist. `merge_synergy()` returns both resolved pairs and unresolved pairs. The UI reports the unresolved count as a warning. [Web runner](../tools/web/jobs.py)
 
 ## Search data and reference inputs
 
@@ -24,11 +13,11 @@ The application supplies these inputs to the pair evidence adapters through conf
 | `data/raw/CRISPR_scan.xlsx` | Published study workbook with cell-line labels, reported pair hits, and interaction measurements | Retrieve hits for matched cell lines. Read the study's processed results and hit calls. |
 | Open Targets | GraphQL disease search and ranked disease–target associations | Resolve the cancer to an Open Targets disease ID and supply seed genes. |
 | SynLethDB | Versioned HTTP responses for gene-to-partner lookup | Retrieve pair records and their reported context and citations for each seed. |
-| UniProt | Reviewed human protein identifiers, canonical symbols, and cross-references through the existing resolver | Convert source gene identifiers into the target records needed by downstream stages. |
+| `data/gene_crosswalk_gencode_v23.jsonl` | Local annotated crosswalk with gene symbols, aliases, and UniProt accessions | Resolve source gene identifiers in the UI. Direct Python callers of `resolve_evidence_targets()` can use its default live UniProt resolver. |
 
 ## Data flow and module boundaries
 
-`tools/SL_pair/` contains steps 3a through 5. The planned `tools/pipeline.py` will orchestrate the stages. Step 4 uses the [shared protein identifier resolver](technical_spec.md#shared-protein-identifier-resolution), which returns a list that `resolve_evidence_targets()` indexes by source symbol.
+`tools/SL_pair/` contains steps 3a through 5. `tools/web/jobs.py` orchestrates the UI run. In step 4, the runner supplies the local crosswalk resolver to `resolve_evidence_targets()`, which indexes the results by source symbol. [Shared protein identifier resolution](technical_spec.md#shared-protein-identifier-resolution)
 
 | Order | Module and function                                                                               | Input                                                                                                                   | Output and next consumer                                                                                                                                     |
 | ----- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -58,7 +47,7 @@ This ranking measures how well the available SL evidence relates to the queried 
 
 ### Tumor-to-normal expression within each tier
 
-Pass the processor output directory to enable tumor-to-normal expression ranking. The ranker loads the query cancer's Xena cohort once and assesses both resolved targets using the existing expression criteria.
+Pass the processor output directory to enable tumor-to-normal expression ranking. The ranker loads the query cancer's rows from `cancer_specificity.parquet` once, with thresholds from `xena_preprocessing_audit.json` and reference tissue and cancer metadata from `cancer_cohort_mapping.json`.
 
 ```python
 from tools.SL_pair.cancer_context import rank_sl_pairs

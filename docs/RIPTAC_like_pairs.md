@@ -81,7 +81,7 @@ Calculate the following metrics for each gene and cancer type:
 | Metric | Definition |
 |---|---|
 | Tumor expression | Median tumor TPM |
-| Tumor coverage | Fraction of tumor samples above the minimum TPM threshold |
+| Tumor coverage | Fraction of measured tumor samples at or above the minimum TPM threshold |
 | Healthy tissue expression | Median expression in the corresponding GTEx healthy tissue |
 | Adjacent normal expression | Median expression in TCGA adjacent normal samples |
 | Healthy fold change | Tumor median / corresponding healthy tissue median |
@@ -275,6 +275,8 @@ CRISPR knockout dependency is preliminary evidence of target vulnerability rathe
 | `tools/specificity/depmap.py` · `load_dependency(cancer_id, data_dir, ...)` | OncoTree code, `cancer_dependency.parquet`, and thresholds from `depmap_preprocessing_audit.json` or caller overrides | DataFrame keyed by `ensembl_id` and `cancer_type` with the cohort dependency evidence and nullable decision. |
 | `tools/specificity/depmap.py` · `assess_dependency(target, cancer, data_dir, ...)` | Resolved target with an Ensembl ID and a resolved cancer | One dependency assessment dictionary. Missing target or cohort coverage returns an unknown decision with a reason. |
 | `tools/specificity/features.py` · `build_protein_features(cancer, data_dir, ...)` | Resolved cancer and the specificity, HPA, and DepMap inputs | Cohort feature DataFrame joined by Ensembl ID and cancer code. It retains genes with evidence for either role. |
+
+The UI reaches `build_protein_features()` through `rank_riptac_pairs()`. The builder uses the cohort loaders `load_specificity()`, `load_protein_expression()`, and `load_dependency()`. `assess_protein_expression()` and `assess_dependency()` are standalone per-target APIs.
 
 `dependency_status` is `dependent`, `not_dependent`, or `unknown`. The corresponding `is_dependent` field is a nullable Boolean. Each measured row retains `median_gene_effect`, `dependency_coverage`, `measured_model_count`, `selected_model_count`, and the comparison against other model gene effects. The recorded defaults require **at least three measured models, median effect at most −0.5, and at least half of measured models at or below −0.5**. Changing the effect cutoff recalculates coverage from the processed model matrix. Common essentiality remains null in the current source snapshot.
 

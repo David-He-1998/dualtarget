@@ -179,11 +179,6 @@ def resolve_disease(disease: str, n_alternatives: int = 4) -> dict:
     }
 
 
-def resolve_pair(gene_symbol: str, disease: str) -> dict:
-    """Resolve both sides of a (protein, disease) question in one call."""
-    return {"gene": resolve_gene(gene_symbol), "disease": resolve_disease(disease)}
-
-
 if __name__ == "__main__":
     import json
     import sys

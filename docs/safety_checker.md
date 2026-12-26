@@ -137,7 +137,7 @@ screened = screen_sl_safety(ranked_pairs, disease={"id": "MONDO_0005105"})
 | `excluded_pairs` | Pairs for which at least one target returned a red flag, including assessments that also report a source error. |
 | `pair["safety"]` | The full `target_a` and `target_b` assessments, pair `safety_score`, `evidence_status` that is sufficient only when both targets have sufficient coverage, `red_flags` with target attribution, and `exclusion_reason` equal to `target_red_flag` for excluded pairs or null for eligible pairs. |
 
-The pair score is the lower of the two target scores. It is null when either target score is unavailable. The score is available for downstream ranking, and the screen preserves input order. Keep excluded pairs for reporting and pass eligible pairs to the planned degrader lookup. Eligibility means the current rule found no exclusion trigger. Target-level status and source caveats communicate evidence limitations.
+The pair score is the lower of the two target scores. It is null when either target score is unavailable. The screen preserves input order. The web runner sends eligible pairs to degrader lookup and scoring and reports the exclusion count. Direct callers can retain excluded records for reporting. Target-level status and source caveats communicate evidence limitations. [Web runner](../tools/web/jobs.py)
 
 ## RIPTAC-like anchor safety screen
 
