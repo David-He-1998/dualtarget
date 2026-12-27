@@ -99,6 +99,21 @@ For a full build in one command, run `python -m tools.data_processors`. For a se
 
 The optional `protein` stage writes the protein evidence table from the raw HPA archives and an existing crosswalk. The `features` stage includes this work and adds the joined cancer-gene table. The sample and model membership needed by the pipeline is stored in the cohort mapping. Audit files record the run's settings and counts.
 
+### Files for live screening
+
+The Streamlit sidebar checks the files for the selected pathway in the configured data directory. A live screen uses these inputs. [Streamlit file checks](../tools/web/streamlit_app.py) · [Web runner](../tools/web/jobs.py)
+
+| Scope | Files relative to the data directory |
+| --- | --- |
+| Both pathways | `raw/oncotree_2026_11_20.json`, `cancer_specificity.parquet`, `cancer_cohort_mapping.json`, `xena_preprocessing_audit.json`, `gene_crosswalk_gencode_v23.jsonl`, `raw/genetic_safety_manual.csv`, and the required degrader catalogs. |
+| SL | `raw/Model.csv` and `raw/CRISPR_scan.xlsx`. |
+| RIPTAC-like | `cancer_dependency.parquet`, `cancer_model_expression.parquet`, `cancer_model_gene_effect.parquet`, `protein_expression_evidence.parquet`, and `depmap_preprocessing_audit.json`. |
+| Degrader catalogs | `gene_crosswalk_hgnc.jsonl`, `dual_target_degraders.csv`, `raw/MolGlueDB_full.csv`, and the six TPDdb main tables. The TPDdb activity exports are optional. [Catalog filenames](degrader_search.md#source-datasets) |
+
+The safety runner reads curated manual rows from the checkout's `data/raw/genetic_safety_manual.csv`. If you configure a different data directory, the Streamlit readiness check also expects the CSV under that directory.
+
+`normal_tissue_expression.parquet` and `cancer_gene_features.parquet` are generated review tables. Live screening reads the cancer-specific and model-level tables listed above. The raw DepMap RNA file `OmicsExpressionTPMLogp1HumanProteinCodingGenes.csv` is used to build `cancer_model_expression.parquet`.
+
 ## 4. Check the outputs
 
 Use these dimensions to check a full run with the reference inputs and default settings. Each example shows selected columns in JSON notation. The KPNA2 specificity example uses rounded values from the reference run. The other examples are mock data.

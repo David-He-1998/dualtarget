@@ -4,6 +4,8 @@ Run the standalone literature module after reviewing the pair report. Select pai
 
 ## Input and usage
 
+In Streamlit, run a live screen and select fully covered pairs in the **Conjugation review** tab. The UI submits the selected IDs with the active report and considers up to one compound per target. The standalone CLI reads a saved degrader report and defaults to two compounds per target. [Web review job](../tools/web/jobs.py)
+
 Copy the `pair_id` values for the pairs you want to review. Pass these IDs with the report returned by `search_candidate_degraders()`. The module reads `pairs`, `targets`, and `compounds` and submits queries for the selected pairs with `coverage == "both"`.
 
 ```python

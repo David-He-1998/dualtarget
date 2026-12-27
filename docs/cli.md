@@ -2,6 +2,15 @@
 
 Run these entry points from the repository root with the project Python environment active. Each configurable command accepts `-h` or `--help`. Paths supplied on the command line are relative to the working directory unless absolute. The defaults shown as `data/` paths resolve from the repository root. See the [preprocessing walkthrough](preprocess.md) for dependency installation and the raw input manifest.
 
+## Local Streamlit launcher
+
+```sh
+python -m pip install -r tools/web/requirements.txt
+python -m tools.web.launch_local
+```
+
+The launcher serves the UI at `http://127.0.0.1:8501`. Use `--data-dir PATH` to override the remembered data directory for the launch, `--port N` for a different port, or `--no-browser` to print the URL without opening a browser. [Files for live screening](preprocess.md#files-for-live-screening)
+
 ## Preprocessing
 
 ```sh

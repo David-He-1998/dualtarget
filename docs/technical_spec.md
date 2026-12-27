@@ -1,6 +1,6 @@
 # Technical specification
 
-This specification records the current cancer-resolution, pair-evidence, and RIPTAC-like ranking interfaces. It also tracks planned downstream work.
+This specification records the interfaces used by cancer resolution, SL and RIPTAC-like discovery, safety screening, degrader lookup, ranking, and conjugation review.
 
 The [command-line reference](cli.md) documents the runnable entry points under `tools/`.
 
@@ -73,7 +73,7 @@ SynLethDB partner responses provide reported cell lines and evidence source labe
 
 With `data_dir`, the ranker loads the query cancer's classified Xena cohort once and assesses both targets by Ensembl ID. Within each cancer-context tier, pairs with `both_targets_specific=True` come first. A measured failure for either target yields `False`. An unresolved decision yields null. The highest partner association score and then pair ID break remaining ties. Without `data_dir`, the ranker sorts by cancer-context tier, partner score, and pair ID. [Expression handoff](SL_pair.md#tumor-to-normal-expression-within-each-tier)
 
-The planned `search_target_pairs(cancer_query)` orchestration function will assemble `query`, `resolution`, `cell_models`, `pairs`, `unresolved_pairs`, and `sources`. The `sources` mapping will use `depmap`, `crispr`, and `synlethdb` keys. Its reports may also use `not_run` for sources that were skipped. See the [cancer-resolution guide](cancer_resolution.md) and [pair-evidence guide](SL_pair.md).
+The UI calls `tools.web.jobs.discover_candidates(request, data_dir, progress, limit)`. It resolves the pinned OncoTree catalog, runs the selected discovery pathways, and returns the cancer, ranked SL pairs, ranked RIPTAC-like orientations, pathway counts, and warnings. On the SL path, it supplies the local GENCODE crosswalk resolver to `resolve_evidence_targets()`. `run_screen()` consumes the shortlists. [Cancer resolution](cancer_resolution.md) · [SL evidence](SL_pair.md)
 
 ### Implemented SL safety screen
 
@@ -121,25 +121,20 @@ The ranked report includes pool sizes, the count of orientations considered, and
 
 [Literature search guide](literature_search.md)
 
-### Downstream and planned functions
+### Downstream functions
 
 | Function                      | Input                                       | Output                                                                          |
 | ----------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------- |
-| search_sl_benchmark           | Cancer                                      | Supplementary labelled pairs                                                    |
-| search_paralog_benchmarks     | Cancer                                      | Supplementary genetic interaction records                                       |
-| assess_target_safety          | Target, optional disease                    | Component scores, screening status, genetic red flags and supporting evidence   |
-| classify_maturity             | Literature evidence                         | Prior research status                                                           |
-| assess_compound_availability  | Compound                                    | Known structure, supplier or reported synthesis                                 |
-| classify_candidates           | Pair evidence                               | Categories A–G (see workflow.md)                                                |
+| `tools/adapters/safety.py` · `assess_target_safety(target, disease=None, *, phewas=None)` | Resolved target and optional disease and PheWAS configuration | Component scores, screening status, genetic red flags, and supporting evidence. |
 | `tools/ranking/scoring.py` · `rank_pairs(degrader_report)` | Report from `search_candidate_degraders()` | Candidates sorted by their best assessment. Each SL record and RIPTAC-like orientation retains its own component values, weighted score, assessed weight, and provisional status. |
-| run_screen                    | Cancer query                                | Final report with source references                                             |
+| `tools/web/jobs.py` · `run_screen(request, data_dir, progress, *, cache=None)` | Validated cancer query, pathway, shortlist limit, data directory, progress callback, and optional cache | Ranked eligible pairs with compounds, source status, pathway counts, warnings, and an exclusion count. |
 
 Execution order:
 
-- SL pathway flow goes from cancer resolution through evidence retrieval and pair merging to cancer-context ranking, with optional tumor-to-normal expression priority within each tier. Ranked pairs feed the SL safety screen. Eligible pairs can continue to planned downstream stages.
+- SL pathway flow goes from cancer resolution through evidence retrieval and pair merging to cancer-context ranking, with tumor-to-normal expression priority within each tier in the UI. Ranked pairs feed the SL safety screen, and eligible pairs move to degrader lookup.
 - RIPTAC-like pathway flow goes from cancer resolution through specificity and dependency assessment, role selection, directed pair generation, and orientation ranking. The shortlist feeds the anchor safety screen.
-- Shared downstream pathway: merge eligible candidates → degrader lookup → classification, ranking and pair reporting.
-- Standalone conjugation review: user selects fully covered `pair_id` values from the pair report → search against the saved degrader report → write a separate reaction evidence report.
+- The shared downstream path merges eligible candidates, looks up degrader coverage, and scores and ranks the eligible assessments.
+- Conjugation review searches a selection of fully covered `pair_id` values. The UI uses the active live report. The standalone CLI reads a saved degrader report and writes a separate reaction evidence report.
 
 The downstream workflow places safety assessment before degrader lookup in both pathways.
 
@@ -244,13 +239,14 @@ Group modules by pipeline stage. Keep a source adapter in the stage that interpr
 ```
 dualtarget/
   .gitignore
-  app.py                  # Planned
   config.yaml             # Planned
-  README.md               # Planned
+  README.md
   requirements.txt
   data/
     cancer_cohort_rules.tsv # Reviewed source labels used to build the cohort mapping
+    degrader_binding_moieties.csv # Curated reference for manual review
     dual_target_degraders.csv # Curated dual-target evidence
+    test-crispr.xlsx       # Test fixture
     *.parquet               # Locally generated preprocessing tables
     raw/
       CRISPR_scan.xlsx
@@ -313,7 +309,9 @@ dualtarget/
       app.py
       cloud_data.py
       jobs.py
-      requirements.py     # Streamlit dependencies
+      launch_local.py      # Local Streamlit launcher
+      mel_demo.json        # Saved MEL demo
+      requirements.txt    # Streamlit dependencies
       streamlit_app.py    # Streamlit deployment setup
   tests/
     cancer_resolution/
@@ -328,6 +326,12 @@ dualtarget/
       test_seed.py
       test_synlethdb.py
       test_synergy.py
+    degrader_search/
+      __init__.py
+      test_degraders.py
+    ranking/
+      __init__.py
+      test_scoring.py
     safety/
       __init__.py
       test_phewas.py
@@ -345,6 +349,7 @@ dualtarget/
     literature/
       __init__.py
       test_literature.py
+    test_cloud_data.py
     fixtures/             # Planned
   tmp/
     AGENTS.md             # Local agent rules alongside temporary scripts

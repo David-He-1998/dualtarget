@@ -11,7 +11,7 @@ from tools.SL_pair.cancer_context import rank_sl_pairs
 from tools.SL_pair.crispr import search_combinatorial_crispr
 from tools.SL_pair.synlethdb import search_synlethdb
 from tools.SL_pair.synergy import merge_synergy, resolve_evidence_targets
-from tools.cancer_resolution.cancer import resolve_cancer
+from tools.cancer_resolution.cancer import resolve_broad_cancer, resolve_cancer
 from tools.cancer_resolution.depmap import find_cell_models
 from tools.identifiers import resolve_crosswalk_targets
 from tools.literature.literature import search_literature
@@ -25,6 +25,31 @@ ONTOLOGY = "oncotree_2026_11_20"
 MAX_JOBS = 8
 MAX_CANDIDATES = 50
 PATHWAY_FIELDS = (("SL", "sl_pairs"), ("RIPTAC-like", "riptac_orientations"))
+
+
+def load_cancer_context(data_dir):
+    """Read the pinned OncoTree catalog and processed cohort mapping.
+
+    Parameters
+    ----------
+    data_dir : pathlib.Path
+        Data folder selected in the UI or passed to the screening runner.
+
+    Returns
+    -------
+    tuple of dict
+        Example with abbreviated records::
+
+            ({"version": "oncotree_2026_11_20", "tumor_types": [
+                {"code": "LUAD", "name": "Lung Adenocarcinoma"}]},
+             {"cancers": {"LUAD": {"tcga_status": "explicit"}}})
+    """
+    # Use the same local inputs for branch selection and screening.
+    catalog_path = data_dir / "raw" / f"{ONTOLOGY}.json"
+    mapping_path = data_dir / "cancer_cohort_mapping.json"
+    rows = json.loads(catalog_path.read_text(encoding="utf-8"))
+    mapping = json.loads(mapping_path.read_text(encoding="utf-8"))
+    return {"version": ONTOLOGY, "tumor_types": rows}, mapping
 
 
 def run_screen(request, data_dir, progress, *, cache=None):
@@ -119,14 +144,17 @@ def discover_candidates(request, data_dir, progress, limit):
     """
     progress("Resolving cancer")
     raw = data_dir / "raw"
-    catalog = json.loads((raw / f"{ONTOLOGY}.json").read_text(encoding="utf-8"))
-    resolution = resolve_cancer(request["cancer"], {"version": ONTOLOGY, "tumor_types": catalog})
+    catalog, mapping = load_cancer_context(data_dir)
+    query = request["cancer"]
+    broad = resolve_broad_cancer(query, catalog, mapping)
+    if broad is not None:
+        # Clients without a subtype selector can resubmit an explicit code.
+        choices = " · ".join(f"{code} — {name}"
+                             for code, name in broad["choices"].items())
+        raise ValueError(f'{broad["message"]} {choices}'.rstrip())
+    resolution = resolve_cancer(query, catalog)
     if resolution["status"] != "resolved":
-        alternatives = ", ".join(row["cancer_id"] for row in resolution["alternatives"])
-        message = resolution["message"]
-        if alternatives:
-            message += " " + alternatives
-        raise ValueError(message)
+        raise ValueError(resolution["message"])
     cancer = resolution["cancer"]
     warnings = []
     pathway_stats = {}
@@ -171,8 +199,7 @@ def discover_candidates(request, data_dir, progress, limit):
             "candidates": riptac["orientation_count"], "shortlisted": len(orientations),
         }
 
-    mapping = data_dir / "cancer_cohort_mapping.json"
-    cohorts = json.loads(mapping.read_text())["cancers"]
+    cohorts = mapping["cancers"]
     cohort = cohorts.get(cancer["cancer_id"], {})
     if cohort.get("tcga_status") == "no_explicit_mapping":
         message = (
