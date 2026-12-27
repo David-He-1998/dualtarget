@@ -5,6 +5,56 @@ import re
 import unicodedata
 
 
+LOCAL_ALIASES = {
+    "AML": ("acute myeloid",),
+    "LUAD": ("lung adeno",),
+    "OVARY": ("ovarian",),
+    "PCM": ("Myeloma", "Multiple Myeloma"),
+}
+
+QUERY_SUGGESTIONS = {
+    "non small cell lung": "NSCLC",
+    "non small lung cancer": "NSCLC",
+    "diffuse large b cell": "DLBCLNOS",
+}
+
+BROAD_CANCER_BRANCHES = {
+    "lung cancer": ("LUNG",),
+    "breast cancer": ("BREAST",),
+    "bowel cancer": ("BOWEL",),
+    "colorectal": ("COADREAD",),
+    "colorectal cancer": ("COADREAD",),
+    "colon cancer": ("COAD",),
+    "rectal cancer": ("READ",),
+    "prostate cancer": ("PROSTATE",),
+    "pancreatic cancer": ("PANCREAS",),
+    "kidney cancer": ("KIDNEY",),
+    "renal cancer": ("KIDNEY",),
+    "liver cancer": ("LIVER",),
+    "bladder cancer": ("BLADDER",),
+    "ovarian cancer": ("OVARY",),
+    "uterine cancer": ("UTERUS",),
+    "endometrial cancer": ("UCEC",),
+    "cervical cancer": ("CERVIX",),
+    "stomach cancer": ("STAD",),
+    "gastric cancer": ("STAD",),
+    "esophageal cancer": ("ESCA", "ESCC"),
+    "thyroid cancer": ("THYROID",),
+    "brain cancer": ("BRAIN",),
+    "brain tumor": ("BRAIN",),
+    "glioma": ("DIFG", "ENCG"),
+    "skin cancer": ("SKIN",),
+    "bone cancer": ("BONE",),
+    "testicular cancer": ("TESTIS",),
+    "head and neck cancer": ("HEAD_NECK",),
+    "lymphoma": ("HL", "NHL"),
+    "blood cancer": ("MYELOID", "LYMPH"),
+    "leukemia": ("ALAL", "AML", "CML", "CMML", "BLL", "TLL", "CLLSLL", "HCL"),
+    "soft tissue sarcoma": ("SOFT_TISSUE",),
+    "sarcoma": ("BONE", "SOFT_TISSUE"),
+}
+
+
 def _normalize_name(value: str) -> str:
     """Normalize a cancer name or alias for exact matching.
 
@@ -50,7 +100,11 @@ def _index_catalog(tumor_types: list[dict]) -> tuple[dict, dict]:
             or any(not isinstance(alias, str) for alias in aliases)
         ):
             raise ValueError("Invalid or duplicate OncoTree tumor type.")
-        rows[code] = {"name": name, "aliases": aliases}
+        # Keep project aliases alongside the catalog aliases in memory.
+        local_aliases = [
+            alias for alias in LOCAL_ALIASES.get(code, ()) if alias not in aliases
+        ]
+        rows[code] = {"name": name, "aliases": aliases + local_aliases}
         children[parent].append(code)
     return rows, children
 
@@ -107,10 +161,13 @@ def resolve_cancer(query: str, catalog: dict) -> dict:
     -------
     dict
         Resolution status, selected cancer or None, candidate records,
-        and a message when applicable.
+    and a message when applicable. For example, an unknown query can return
+    {"status": "not_found", "cancer": None, "alternatives": [],
+    "message": "No OncoTree code, name, or alias matched the query."}.
     """
     result = {"cancer": None, "alternatives": [], "message": None}
-    if not isinstance(query, str) or not _normalize_name(query):
+    term = _normalize_name(query) if isinstance(query, str) else ""
+    if not term:
         return {**result, "status": "invalid",
                 "message": "Enter a cancer name or OncoTree code."}
 
@@ -130,7 +187,6 @@ def resolve_cancer(query: str, catalog: dict) -> dict:
     if code in rows:
         matches = [code]
     else:
-        term = _normalize_name(query)
         matches = [
             code for code, row in rows.items()
             if term in map(_normalize_name, [row["name"], *row["aliases"]])
@@ -142,7 +198,75 @@ def resolve_cancer(query: str, catalog: dict) -> dict:
     if len(candidates) == 1:
         return {**result, "status": "resolved", "cancer": candidates[0]}
     if candidates:
+        # Show the tissue for each code so identical names can be distinguished.
+        tissues = {
+            row["code"].strip().upper(): row.get("tissue") for row in tumor_types
+        }
+        choices = []
+        for candidate in candidates:
+            code = candidate["cancer_id"]
+            label = f'{code} — {candidate["name"]}'
+            if tissues[code]:
+                label += f" ({tissues[code]})"
+            choices.append(label)
         return {**result, "status": "ambiguous", "alternatives": candidates,
-                "message": "Choose an OncoTree code from the alternatives."}
+                "message": "Which cancer do you want to search? Enter one of "
+                "the following OncoTree codes. " + " · ".join(choices)}
+
+    # Suggestions require a separate submission of the proposed code.
+    code = QUERY_SUGGESTIONS.get(term)
+    if code in rows:
+        name = rows[code]["name"]
+        return {**result, "status": "not_found", "message": (
+            f"Did you mean {name} ({code})? Enter {code} to run that search."
+        )}
     return {**result, "status": "not_found",
             "message": "No OncoTree code, name, or alias matched the query."}
+
+
+def resolve_broad_cancer(query: str, catalog: dict, cohort_mapping: dict):
+    """Return mapped cancer choices for a recognized broad search term.
+
+    Parameters
+    ----------
+    query : str
+        User-entered cancer name or OncoTree code.
+    catalog : dict
+        Version and OncoTree rows in the format accepted by resolve_cancer().
+    cohort_mapping : dict
+        Output of data_processors.build_mapping(), with cancers keyed by code.
+
+    Returns
+    -------
+    dict or None
+        None for a query outside the broad-term list. For example::
+
+            {"choices": {"LUAD": "Lung Adenocarcinoma"},
+             "message": "Choose a cancer type with a mapped TCGA cohort."}
+    """
+    term = _normalize_name(query).replace("leukaemia", "leukemia")
+    roots = BROAD_CANCER_BRANCHES.get(term)
+    if roots is None:
+        return None
+
+    # Collect catalog descendants and keep only explicitly mapped cohorts.
+    rows, children = _index_catalog(catalog["tumor_types"])
+    codes = set()
+    for root in roots:
+        if root in rows:
+            record = _cancer_record(root, rows, children, catalog["version"])
+            codes.update([root, *record["descendant_codes"]])
+    cohorts = cohort_mapping["cancers"]
+    choices = {
+        code: rows[code]["name"] for code in sorted(codes)
+        if cohorts.get(code, {}).get("tcga_status") == "explicit"
+        and ("sarcoma" not in term or "sarcoma" in rows[code]["name"].casefold())
+    }
+    message = "Choose a cancer type with a mapped TCGA cohort."
+    if not choices:
+        message = (
+            f'No cancer types for “{query.strip()}” have a mapped TCGA cohort '
+            "in this data folder. Enter a different cancer name or OncoTree "
+            "code to start a new search."
+        )
+    return {"choices": choices, "message": message}

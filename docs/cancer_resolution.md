@@ -17,4 +17,6 @@ This stage resolves a user-entered cancer name or OncoTree code and selects its 
 
 The web runner loads `data/raw/oncotree_2026_11_20.json` for both pathways. For SL, it then reads `data/raw/Model.csv` to select models for the resolved cancer code and its descendants. The CRISPR and SynLethDB adapters use model IDs and normalized cell-line aliases to match experimental context. Ambiguous cell-line matches stay unresolved. RIPTAC-like discovery uses the model selections in `data/cancer_cohort_mapping.json`. [Web runner](../tools/web/jobs.py)
 
-The tests in `tests/cancer_resolution/` cover code and name matching, ambiguous aliases, descendant scope, and model metadata selection and failure reporting.
+For broad queries such as `lung cancer`, `colorectal cancer`, and `leukemia`, the screen offers cancer types from the relevant OncoTree branches that have an explicit TCGA mapping. Choose a type to enable **Run screen**. The form asks for a choice even with one available type and reports when there are none. An explicit cancer name or code still uses the existing resolver.
+
+The tests in `tests/cancer_resolution/` cover code and name matching, broad queries, ambiguous aliases, descendant scope, and model metadata selection and failure reporting.

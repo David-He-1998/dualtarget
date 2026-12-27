@@ -18,9 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from tools.cancer_resolution.cancer import resolve_broad_cancer
 from tools.web import cloud_data
 from tools.web.app import DATA_GROUPS, summarize_pair
-from tools.web.jobs import Jobs, MAX_CANDIDATES, ONTOLOGY
+from tools.web.jobs import Jobs, MAX_CANDIDATES, ONTOLOGY, load_cancer_context
 from tools.web.launch_local import load_data_dir, save_data_dir
 from tools.ranking.scoring import assessment_sort_key
 
@@ -164,6 +165,19 @@ def render_local_setup(busy):
     return data_dir
 
 
+def clear_screen_error():
+    """Dismiss the previous screen error when the cancer field changes.
+
+    Returns
+    -------
+    None
+        A prior screen error such as ("screen", "No OncoTree match") is cleared.
+    """
+    kind, _ = st.session_state.get("job_error", (None, None))
+    if kind == "screen":
+        st.session_state.pop("job_error", None)
+
+
 def render_screen(jobs, data_dir, busy, local_mode):
     """Render the screening form and host readiness. Example: 'Run screen'."""
     st.sidebar.header("New screen")
@@ -179,8 +193,31 @@ def render_screen(jobs, data_dir, busy, local_mode):
     missing = sorted(name for name in REQUIRED[pathway] if not (data_dir / name).is_file())
     cancer = st.sidebar.text_input(
         "Cancer name or OncoTree code", placeholder="MEL", max_chars=100,
-        key="screen_cancer", disabled=busy,
+        key="screen_cancer", disabled=busy, on_change=clear_screen_error,
     ).strip()
+    broad = None
+    context_error = False
+    if cancer and (data_dir / f"raw/{ONTOLOGY}.json").is_file() and (
+        data_dir / "cancer_cohort_mapping.json"
+    ).is_file():
+        try:
+            catalog, mapping = load_cancer_context(data_dir)
+            broad = resolve_broad_cancer(cancer, catalog, mapping)
+        except (OSError, ValueError, TypeError, KeyError):
+            context_error = True
+            st.sidebar.error("Could not read the cancer catalog or cohort mapping.")
+    if broad is not None:
+        choices = broad["choices"]
+        if choices:
+            cancer = st.sidebar.selectbox(
+                "Cancer type", list(choices), index=None,
+                format_func=lambda code: f"{choices[code]} ({code})",
+                placeholder=broad["message"], disabled=busy,
+                key=f"broad_cancer:{data_dir}:{cancer.casefold()}",
+            ) or ""
+        else:
+            st.sidebar.info(broad["message"])
+            cancer = ""
     limit = st.sidebar.number_input(
         "Candidates per pathway", min_value=1, max_value=MAX_CANDIDATES,
         key="screen_limit", disabled=busy,
@@ -189,8 +226,9 @@ def render_screen(jobs, data_dir, busy, local_mode):
             "orientations. Changing it reuses assessments for the current screen."
         ),
     )
+    awaiting_cancer = context_error or (broad is not None and not cancer)
     run = st.sidebar.button("Run screen", type="primary",
-                            disabled=busy or bool(missing))
+                            disabled=busy or bool(missing) or awaiting_cancer)
     if missing:
         if local_mode:
             st.sidebar.info("Add the missing files to your data folder to enable live screening.")
@@ -200,7 +238,7 @@ def render_screen(jobs, data_dir, busy, local_mode):
             for name in missing:
                 st.code(name, language=None)
     resize = (
-        not busy and not missing and previous
+        not busy and not missing and not awaiting_cancer and previous
         and " ".join(cancer.casefold().split())
         == " ".join(previous["cancer"].casefold().split())
         and pathway == previous["pathway"] and limit != previous["limit"]

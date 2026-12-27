@@ -105,7 +105,7 @@ Store TPM-based expression measurements separately from normalized-count-based m
 | Systemic fold change                 |              >= 2 |
 | Systemic fold change excluding brain |              >= 2 |
 
-The thresholds are provisional screening parameters rather than experimentally validated RIPTAC requirements.
+The thresholds are provisional screening parameters from literature (Liu, W. et al, 2025).
 
 The median expression and coverage criteria are partially redundant when coverage is defined at the same TPM threshold. Retain both measurements but allow independent configuration.
 
@@ -400,3 +400,4 @@ The command prints a report that can be saved as JSON. Pass its `pairs` list to 
 
 ### Citation
 1. **Shraim et al. (2025). [ImmunoTar—integrative prioritization of cell surface targets for cancer immunotherapy](https://doi.org/10.1093/bioinformatics/btaf060).** _Bioinformatics_, 41(3), btaf060.
+2. Liu W, Zou H, Guo L, et al. Coordinating oncogenesis and immune evasion: KPNA2, GOLM1, and TK1 as novel CAR T-cell targets in lung adenocarcinoma. Eur J Med Res. 2025 Aug 19;30(1):765. doi: 10.1186/s40001-025-02955-z

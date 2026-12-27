@@ -41,13 +41,6 @@ Go to [dualtarget.streamlit.app](https://dualtarget-davidhe.streamlit.app/) and 
 
 The saved MEL demo opens without host datasets. It includes summary counts and 20 example pair identifiers from the saved screen. Datasets are hosted in huggingface. The sidebar lists missing files. Local operators can point `DUALTARGET_DATA_DIR` to an existing data directory.
 
-```toml
-[data_bundle]
-url = "https://your-approved-storage.example/runtime.zip"
-sha256 = "REPLACE_WITH_THE_ARCHIVE_SHA256"
-# token = "OPTIONAL_BEARER_TOKEN"
-```
-
 Users can run a bounded screen from the sidebar, then select fully covered pairs on the Conjugation review tab. Only one job runs at a time, and job state is held in memory. A host restart clears live results and may require the host to reload its data bundle.
 
 ## Data usage and citation
