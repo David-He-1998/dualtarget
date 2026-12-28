@@ -19,7 +19,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from tools.cancer_resolution.cancer import resolve_broad_cancer
-from tools.literature.positive_pairs import CURATED_PAIRS, curated_refresh_status
 from tools.web import cloud_data
 from tools.web.app import DATA_GROUPS, summarize_pair
 from tools.web.jobs import Jobs, MAX_CANDIDATES, ONTOLOGY, load_cancer_context
@@ -41,7 +40,7 @@ REQUIRED = {
 }
 ALLOWED = REQUIRED["both"] | {
     "raw/MG_activity.txt", "raw/PROTAC_activity.txt", "raw/Lysosome-based_TPD_activity.txt",
-    CURATED_PAIRS,
+    "curated_experimental_pairs.csv",
 }
 COVERAGE = {"both": "Both targets", "one": "One target", "neither": "Neither", "unknown": "Unknown"}
 NUMERIC_RESULT_COLUMNS = (
@@ -96,7 +95,7 @@ def submit(jobs, kind, request):
             st.session_state.sync_screen_inputs = True
             st.session_state.report_tab = "Pair report"
             st.session_state.saved_demo = False
-        elif kind == "review":
+        else:
             st.session_state.pop("review_report", None)
         st.rerun()
 
@@ -110,11 +109,8 @@ def search_progress(jobs):
     if job and job["status"] == "running":
         elapsed = int(monotonic() - st.session_state.pending_started)
         minutes, seconds = divmod(elapsed, 60)
-        estimates = {
-            "screen": "Pair search usually takes about 3 minutes.",
-            "review": "Conjugation review can take up to 7 minutes.",
-        }
-        estimate = estimates.get(kind, "")
+        estimate = ("Pair search usually takes about 3 minutes."
+                    if kind == "screen" else "Conjugation review can take up to 7 minutes.")
         st.info(f'{job["stage"]} · {minutes}:{seconds:02d} elapsed. {estimate}', icon="⏳")
         return
     del st.session_state.pending
@@ -137,10 +133,8 @@ def search_progress(jobs):
             "pathway_stats": report.get("pathway_stats", {}),
         }
         st.session_state.pop("review_report", None)
-    elif kind == "review":
-        st.session_state.review_report = job["result"]["pairs"]
     else:
-        st.session_state.positive_refresh_result = job["result"]
+        st.session_state.review_report = job["result"]["pairs"]
     st.rerun()
 
 
@@ -659,53 +653,6 @@ def render_review(jobs, report, screen_id, busy):
                 st.link_button(f'Reaction record {reaction["reaction_id"]}', reaction["source_url"])
 
 
-def render_positive_refresh(jobs, data_dir, busy):
-    """Apply the first-run and recurring refresh rules before showing screening.
-
-    Parameters
-    ----------
-    jobs : Jobs
-        Worker registry from workspace() for the active data directory.
-    data_dir : pathlib.Path
-        Active data directory returned by workspace().
-    busy : bool
-        Whether this browser session has a background job.
-
-    Returns
-    -------
-    None
-        Example displayed status: "Found 8 publications for review."
-    """
-    if st.session_state.get("pending_kind") == "positive_refresh":
-        search_progress(jobs)
-        return
-    error_kind, error = st.session_state.get("job_error", (None, None))
-    if error_kind == "positive_refresh":
-        st.error(error)
-    result = st.session_state.pop("positive_refresh_result", None)
-    if result and result["status"] == "saved":
-        detail = f"Found {result['publication_count']} publications for review."
-        if result["search_status"] == "partial":
-            st.warning(f"{detail} Some queries reached the result cap or failed.")
-        else:
-            st.success(detail)
-    try:
-        freshness = curated_refresh_status(data_dir)
-    except (OSError, ValueError, KeyError):
-        st.warning("The curated-pair refresh dates could not be read.")
-        return
-    if freshness["status"] == "first_run":
-        attempted = st.session_state.setdefault("positive_refresh_attempted", set())
-        if not busy and data_dir not in attempted:
-            attempted.add(data_dir)
-            submit(jobs, "positive_refresh", {})
-            attempted.discard(data_dir)
-    elif freshness["status"] == "due":
-        st.info(f"The curated-pair literature was last checked on {freshness['last_update']}.")
-        if st.button("Search for new positive-pair evidence", disabled=busy):
-            submit(jobs, "positive_refresh", {"approved": True})
-
-
 def main():
     """Render the pilot app. Example start: 'DualTarget screening' with the MEL report."""
     st.set_page_config(page_title="DualTarget screening", layout="wide")
@@ -750,7 +697,6 @@ def main():
             st.warning(f"Could not load the host data bundle.{detail} "
                        "The saved demo is available.")
             jobs, local, _ = workspace(data_dir, None, "", None)
-    render_positive_refresh(jobs, local, busy)
     render_screen(jobs, local, busy, local_mode)
     pending_kind = st.session_state.get("pending_kind")
     error_kind, error = st.session_state.get("job_error", (None, None))

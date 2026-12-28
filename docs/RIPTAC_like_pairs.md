@@ -229,18 +229,9 @@ This mock feature row shows selected fields from the cohort DataFrame.
 
 ##### Matching and evidence rules
 
-- RNA status is `specific`, `not_specific`, or `unknown`. Unknown results
-  retain a null flag with a reason, such as `insufficient_samples`,
-  `incomplete_normal_reference`, or `no_processed_evidence`.
-- Callers can override the minimum tumor median TPM, coverage fraction, fold
-  changes, and sample count. Changing the per-sample TPM cutoff used for
-  coverage requires rerunning expression preprocessing.
-- The cohort API attaches HPA evidence to standard and BBB-dependent candidates. With the default
-  minimum of three assessed tumors in the mapped HPA category, any detection
-  is `supported` and zero detections is `discordant`. Missing or insufficient
-  evidence is `rna_only`. HPA categories can span multiple cancer subtypes.
-  Symbol discrepancies are counted for review. The RNA flag remains independent
-  of the HPA status.
+- RNA status is `specific`, `not_specific`, or `unknown`. Unknown results retain a null flag with a reason, such as `insufficient_samples`, `incomplete_normal_reference`, or `no_processed_evidence`.
+- Callers can override the minimum tumor median TPM, coverage fraction, fold changes, and sample count. Changing the per-sample TPM cutoff used for coverage requires rerunning expression preprocessing.
+- The cohort API attaches HPA evidence to standard and BBB-dependent candidates. With the default minimum of three assessed tumors in the mapped HPA category, any detection is `supported` and zero detections is `discordant`. Missing or insufficient evidence is `rna_only`. HPA categories can span multiple cancer subtypes. Symbol discrepancies are counted for review. The RNA flag remains independent of the HPA status.
 
 ### 5. Cancer dependency evaluation
 
