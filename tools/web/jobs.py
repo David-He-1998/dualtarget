@@ -15,6 +15,7 @@ from tools.cancer_resolution.cancer import resolve_broad_cancer, resolve_cancer
 from tools.cancer_resolution.depmap import find_cell_models
 from tools.identifiers import resolve_crosswalk_targets
 from tools.literature.literature import search_literature
+from tools.literature.positive_pairs import refresh_curated_pair_leads
 from tools.pipeline import search_candidate_degraders
 from tools.ranking.scoring import assessment_sort_key, rank_pairs
 from tools.riptac.candidates import rank_riptac_pairs
@@ -372,6 +373,11 @@ class Jobs:
             if kind == "screen":
                 cache = self.records[job_id]["screen_cache"]
                 result = run_screen(request, self.data_dir, progress, cache=cache)
+            elif kind == "positive_refresh":
+                progress("Searching literature for positive target pairs")
+                result = refresh_curated_pair_leads(
+                    self.data_dir, approved=request.get("approved", False),
+                )
             else:
                 progress("Loading selected pairs")
                 report = request.get("report")

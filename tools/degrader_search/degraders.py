@@ -2,6 +2,7 @@
 
 import csv
 import json
+import math
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -12,8 +13,8 @@ from ..idmap import _UNIPROT_ACCESSION
 MOLGLUE = "MolGlueDB_full.csv"
 CURATED = "dual_target_degraders.csv"
 CURATED_FIELDS = {
-    "compound", "modality", "recruited_machinery", "target_1_evidence",
-    "target_2_evidence", "smiles", "structure_source", "availability",
+    "compound", "modality", "recruited_machinery", "smiles",
+    "structure_source", "availability",
 }
 GLUE = "MG_main_table.txt"
 PROTAC = "PROTAC_main_table.txt"
@@ -51,6 +52,8 @@ DEGRADATION_METRIC = re.compile(
     r"(?:pM|nM|[μµu]M|mM)\s+degradation\b)", re.I
 )
 MEASURED_ACTIVITY = re.compile(r"^\s*(?:[=~≈]\s*)?(\d+(?:\.\d+)?)(?=\D|$)")
+CURATED_ACTIVITY_TYPES = {"dc50": "DC50", "ic50": "IC50", "kd": "Kd"}
+CONCENTRATION_BOUND = re.compile(r"^(<=|>=|<|>|≤|≥)\s*")
 MOLGLUE_METRIC = re.compile(
     r"\b(DC50|Dmax)\s*(?:=|of)\s*(\d+(?:\.\d+)?\s*(?:pM|nM|[μµu]M|mM|%))",
     re.I,
@@ -281,6 +284,65 @@ def _identity(smiles, key, source, source_id, keys_by_smiles):
     return compound_id, smiles, key
 
 
+def _flat_curated_evidence(row, slot):
+    """Build target records for one slot of the flat curated CSV.
+
+    Parameters
+    ----------
+    row : dict
+        A flat record from _read_table().
+    slot : int
+        Target slot number, 1 or 2.
+
+    Returns
+    -------
+    list of dict
+        Example: [{"target_gene": "AR", "target_protein": "AR",
+        "activity_type": "DC50", "activity_value_nM": 3.7}].
+    """
+    labels = [part.strip() for part in row[f"target_{slot}"].split(";")]
+    prefix = f"target{slot}_"
+    genes = [part.strip() for part in row[prefix + "genes"].split(";")]
+    if len(labels) != len(genes) or not all(labels) or not all(genes):
+        raise ValueError("Target labels and genes must align")
+
+    # Attribute a measurement to its exact cargo within a multi-target slot.
+    activity_type = row[prefix + "activity_type"].strip()
+    value = row[prefix + "activity_value"].strip()
+    measured_protein = row.get(prefix + "activity_protein", "").strip()
+    metric = None
+    if activity_type or value:
+        if len(labels) == 1 and not measured_protein:
+            measured_protein = labels[0]
+        metric = CURATED_ACTIVITY_TYPES.get(activity_type.casefold())
+        if metric is None:
+            raise ValueError("Unsupported curated activity type")
+        if labels.count(measured_protein) != 1:
+            raise ValueError("Target activity must identify one protein label")
+        # Keep inequalities separate from the concentration used as the bound.
+        bound = CONCENTRATION_BOUND.match(value)
+        concentration = float(value[bound.end():] if bound else value)
+        if not math.isfinite(concentration) or concentration <= 0:
+            raise ValueError("Target activity must be a positive concentration")
+
+    result = []
+    source = row.get("source", row.get(prefix + "source", "")).strip()
+    for gene, label in zip(genes, labels):
+        item = {
+            "target_gene": gene,
+            "target_protein": label,
+            "activity_source": source or None,
+            "activity_assay": row[prefix + "assay"].strip() or None,
+            "notes": row.get("evidence_notes") or None,
+        }
+        if label == measured_protein and metric:
+            item.update(activity_type=metric, activity_value_nM=concentration)
+            if bound:
+                item["activity_relation"] = bound[1]
+        result.append(item)
+    return result
+
+
 def _index_curated_degraders(path, symbols, keys_by_smiles, compounds, by_target):
     """Add curated records and their individually attributed target evidence.
 
@@ -307,11 +369,17 @@ def _index_curated_degraders(path, symbols, keys_by_smiles, compounds, by_target
     for number, row in enumerate(rows, start=1):
         name = row["compound"].strip()
         modality = row["modality"].strip()
+        # A reported RIPTAC records induced proximity and effector inhibition.
+        if modality.casefold() == "riptac":
+            continue
         try:
-            evidence_lists = [
-                json.loads(row[field])
-                for field in ("target_1_evidence", "target_2_evidence")
-            ]
+            if "target1_genes" in row:
+                evidence_lists = [_flat_curated_evidence(row, n) for n in (1, 2)]
+            else:
+                evidence_lists = [
+                    json.loads(row[field])
+                    for field in ("target_1_evidence", "target_2_evidence")
+                ]
             if not name or not modality or any(
                 not isinstance(items, list) or not items or any(
                     not isinstance(item, dict)
@@ -322,7 +390,7 @@ def _index_curated_degraders(path, symbols, keys_by_smiles, compounds, by_target
                 for items in evidence_lists
             ):
                 raise ValueError("Missing compound details or target evidence")
-        except ValueError:
+        except (KeyError, ValueError):
             invalid_rows.append(number)
             continue
 
@@ -365,6 +433,20 @@ def _index_curated_degraders(path, symbols, keys_by_smiles, compounds, by_target
             "availability": row["availability"].strip() or None,
         })
         for accession, item in resolved:
+            activities = []
+            if item.get("activity_value_nM") is not None:
+                metric = item["activity_type"]
+                relation = item.get("activity_relation", "")
+                value = f'{item["activity_value_nM"]:g} nM'
+                activities.append({
+                    "activity_type": metric,
+                    "value": f"{relation} {value}" if relation else value,
+                    "cell_line": None,
+                    "source_file": CURATED,
+                    "is_degradation": (
+                        metric == "DC50" and relation in {"", "<", "<=", "≤"}
+                    ),
+                })
             evidence = {
                 "compound_id": compound_id, "target_id": accession,
                 "source_target_id": accession,
@@ -376,7 +458,7 @@ def _index_curated_degraders(path, symbols, keys_by_smiles, compounds, by_target
                 "source_database": "curated dual-target degraders",
                 "source_file": CURATED, "source_record_id": source_id,
                 "degradation_description": item.get("notes"),
-                "activities": [], "curated_evidence": item,
+                "activities": activities, "curated_evidence": item,
             }
             by_target[accession].setdefault(compound_id, []).append(evidence)
         report["indexed_count"] += 1
