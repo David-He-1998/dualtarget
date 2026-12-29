@@ -143,3 +143,73 @@ ratio. Changing which tissues are excluded, such as by passing
 the features stage to carry the updated data into `cancer_gene_features.parquet`.
 
 See the [screening design](RIPTAC_like_pairs.md) for field definitions and interpretation of the evidence.
+
+## Offline molecular evidence build
+
+With the gene crosswalk built, run the spatial preprocessor from the project root.
+
+```sh
+python -m tools.spatial_data_preprocess
+```
+
+Place the three `Human_cell_map_*.txt` exports, `xlinkdb-output.txt`,
+`IntAct_human.zip`, `psi-mi.obo`, and `SIGNOR_human_all.tsv` in `data/raw/`.
+Keep the ontology snapshot with the raw input files. The preprocessor reads the
+IntAct member `human.txt` sequentially from the ZIP. It resolves experimental
+method families from the PSI-MI hierarchy and records the ontology checksum and
+archive-member date in the audit. The command supports `--raw-dir`, `--output-dir`,
+`--bioid-bfdr`, `--minimum-shared-baits`, `--moderate-similarity`, and
+`--strong-similarity`. [PSI-MI ontology](https://github.com/HUPO-PSI/psi-mi-CV/blob/master/psi-mi.obo)
+
+`spatial_evidence.sqlite` contains indexed evidence keyed by unordered UniProt
+pair, source protein coverage, significant directed BioID edges, source status,
+and identifier issues. Evidence retains source endpoint order and identifiers,
+including available isoform suffixes. Read the evidence detail payload with
+`tools.spatial_data_preprocess.decode_details()`. Human Cell Map uses significant binary
+edges for the inverse-frequency-weighted fingerprints. The XLinkDB export's
+structural site confidence stays in the evidence details. Its cross-links with
+incomplete identification confidence use the uncertain-context category.
+IntAct FRET/BRET without explicit baseline cellular context also stays available
+for review. [Human Cell Map](https://cell-map.org/explore/reports/) · [XLinkDB export and confidence documentation](https://xlinkdb.gs.washington.edu/xlinkdb/Help.php)
+
+`spatial_preprocessing_audit.json` records per-source coverage, duplicates,
+identifier issues, and failures. The curated coverage check counts distinct pairs,
+reports additional proximity evidence among pairs with specific or broad HPA
+overlap, and includes AR–BRD4 independently of the anchor rules. SIGNOR causal
+annotations in this report represent records retrieved for review. Bartolec S01
+and the XL-MS overlap comparison are deferred for this build.
+
+### Planned PRAD comparison
+
+Run both routes with the same resolved PRAD cohort, input snapshots, anchor and
+effector thresholds, co-expression settings, shortlist limit, and curated-pair
+handling. Start with the pre-safety discovery stage so that downstream lookups
+do not affect the comparison. Preserve both directed orientations when eligible
+and use the unordered UniProt pair ID for evidence lookup.
+
+1. **Original route.** Generate and rank PRAD candidates using the current
+   RIPTAC-like method. Log the original HPA result for every orientation before
+   shortlisting. Record exact overlap, broad overlap, no observed overlap, and
+   insufficient annotation separately. Capture the HPA annotation before any
+   curated-reference override so the same labels can be compared across runs.
+2. **Molecular-evidence route.** Regenerate the same PRAD orientations and use
+   the local Human Cell Map, XLinkDB, IntAct, and SIGNOR evidence for the spatial
+   ranking component. HPA contributes no eligibility decision, score, baseline
+   point, or tie-breaker in this route. Join experimental records by pair ID and
+   compute shared BioID similarity for generated pairs with two available prey
+   fingerprints. Use the strongest eligible proximity score and apply the
+   functional coupling penalty once. Pairs without eligible proximity evidence
+   receive a spatial score of 0 and stay eligible. Log HPA as an annotation
+   using the same categories as in the original route. Record missing coverage,
+   no evidence retrieved, and source failures separately.
+3. **Compare the routes.** Join results by orientation ID and report unique pair
+   and orientation counts, HPA status counts, shortlist overlap, rank changes,
+   and run time. For pairs that enter the molecular shortlist, show their HPA
+   status, strongest molecular evidence, and coupling penalty. Report the
+   regular shortlist separately from reserved curated placements. Also report
+   AR–BRD4 independently of anchor eligibility, with its original HPA result
+   and molecular evidence. Use this pair as a reference check and report the
+   curated SL coverage separately from the PRAD route comparison.
+
+The molecular-evidence route requires the runtime scoring implementation. The
+preprocessing command above builds the local evidence index and coverage audit.

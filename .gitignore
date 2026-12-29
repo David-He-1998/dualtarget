@@ -2,6 +2,8 @@
 /data/raw
 /data/*.parquet
 /data/az_phewas_470k.sqlite*
+/data/spatial_evidence.sqlite*
+/data/spatial-build-*/
 /data/*_audit*.json
 /data/input_inventory.json
 /data/cancer_cohort_mapping.json

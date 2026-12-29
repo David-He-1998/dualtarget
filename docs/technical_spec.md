@@ -269,6 +269,7 @@ dualtarget/
     identifiers.py        # Scanner-facing target resolution
     idmap.py              # Shared protein and disease resolver
     data_processors.py    # Preprocessing stages and CLI
+    spatial_data_preprocess.py # Offline molecular evidence and coverage audit
     data_preprocess.py    # Existing inventory entry point
     adapters/
       safety.py           # Existing scanner-facing safety import
