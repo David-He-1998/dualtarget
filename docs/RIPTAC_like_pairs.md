@@ -229,18 +229,9 @@ This mock feature row shows selected fields from the cohort DataFrame.
 
 ##### Matching and evidence rules
 
-- RNA status is `specific`, `not_specific`, or `unknown`. Unknown results
-  retain a null flag with a reason, such as `insufficient_samples`,
-  `incomplete_normal_reference`, or `no_processed_evidence`.
-- Callers can override the minimum tumor median TPM, coverage fraction, fold
-  changes, and sample count. Changing the per-sample TPM cutoff used for
-  coverage requires rerunning expression preprocessing.
-- The cohort API attaches HPA evidence to standard and BBB-dependent candidates. With the default
-  minimum of three assessed tumors in the mapped HPA category, any detection
-  is `supported` and zero detections is `discordant`. Missing or insufficient
-  evidence is `rna_only`. HPA categories can span multiple cancer subtypes.
-  Symbol discrepancies are counted for review. The RNA flag remains independent
-  of the HPA status.
+- RNA status is `specific`, `not_specific`, or `unknown`. Unknown results retain a null flag with a reason, such as `insufficient_samples`, `incomplete_normal_reference`, or `no_processed_evidence`.
+- Callers can override the minimum tumor median TPM, coverage fraction, fold changes, and sample count. Changing the per-sample TPM cutoff used for coverage requires rerunning expression preprocessing.
+- The cohort API attaches HPA evidence to standard and BBB-dependent candidates. With the default minimum of three assessed tumors in the mapped HPA category, any detection is `supported` and zero detections is `discordant`. Missing or insufficient evidence is `rna_only`. HPA categories can span multiple cancer subtypes. Symbol discrepancies are counted for review. The RNA flag remains independent of the HPA status.
 
 ### 5. Cancer dependency evaluation
 
@@ -363,6 +354,10 @@ Each eligible orientation must contain a specific anchor and a distinct dependen
 If both proteins satisfy S and L, evaluate both possible anchor–effector orientations.
 
 Do not interpret an unknown property as a confirmed negative property. Assign provisional tiers when additional evidence is missing.
+
+Curated in vivo, clinical trial, or FDA approval evidence is equivalent to tier 1. Curated in vitro evidence is equivalent to tier 2 unless both proteins satisfy S and L, in which case the orientation is tier 1. These assignments use the tiers in the table above.
+
+A confirmed in vitro RIPTAC retains a shortlist place and proceeds to anchor safety even if its cohort measurements fail the usual role requirements. Confirmed RIPTACs with in vivo or higher evidence enter the eligible pool directly. Other curated pairs still have to meet the usual role and safety requirements.
 
 #### 7.3. Candidate ranking
 

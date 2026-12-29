@@ -230,3 +230,48 @@ class DegraderSearchTest(unittest.TestCase):
         self.assertIsNone(compound["SMILES"])
         self.assertEqual(compound["curated_references"][0]["availability"],
                          "Research catalog listing")
+
+    def test_flat_curated_activity_preserves_cargo_attribution(self):
+        """Index a flat record without assigning an isoform's DC50 to both."""
+        path = self.raw.parent / "dual_target_degraders.csv"
+        with path.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow([
+                "compound", "modality", "recruited_machinery", "target_1",
+                "target_2", "target1_genes", "target2_genes", "source",
+                "target1_assay", "target2_assay",
+                "target1_activity_type", "target1_activity_value",
+                "target1_activity_protein", "target2_activity_type",
+                "target2_activity_value", "smiles", "structure_source",
+                "availability",
+            ])
+            writer.writerow([
+                "Flat degrader", "PROTAC", "CRBN", "Variant;Full length",
+                "Other cargo", "FIRST;FIRST", "SECOND", "doi:first;doi:second",
+                "Immunoblot", "Immunoblot", "DC50", "< 2.5",
+                "Full length", "kd", "42", "", "", "",
+            ])
+            writer.writerow([
+                "Functional inhibitor", "RIPTAC", "", "Full length",
+                "Other cargo", "FIRST", "SECOND", "doi:riptac",
+                "", "", "", "", "", "", "", "", "", "",
+            ])
+        report = search_candidate_degraders([self.sl], [], raw_dir=self.raw)
+        self.assertEqual(report["sources"][path.name]["indexed_count"], 1)
+        curated, = [
+            hit for hit in report["pairs"][0]["dual_degraders"]
+            if hit["evidence_basis"] == "curated_reference"
+        ]
+        variant, full_length = curated["evidence"]["P12345"]
+        self.assertEqual(variant["activities"], [])
+        self.assertEqual(full_length["source_target_label"], "Full length")
+        self.assertEqual(full_length["reference"], "doi:first;doi:second")
+        self.assertEqual(
+            curated["evidence"]["Q67890"][0]["reference"], full_length["reference"]
+        )
+        self.assertEqual(full_length["activities"][0]["value"], "< 2.5 nM")
+        self.assertTrue(full_length["activities"][0]["is_degradation"])
+        affinity, = curated["evidence"]["Q67890"][0]["activities"]
+        self.assertEqual(affinity["activity_type"], "Kd")
+        self.assertEqual(affinity["value"], "42 nM")
+        self.assertFalse(affinity["is_degradation"])

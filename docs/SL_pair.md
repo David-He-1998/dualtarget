@@ -13,6 +13,7 @@ The application supplies these inputs to the pair evidence adapters through conf
 | `data/raw/CRISPR_scan.xlsx` | Published study workbook with cell-line labels, reported pair hits, and interaction measurements | Retrieve hits for matched cell lines. Read the study's processed results and hit calls. |
 | Open Targets | GraphQL disease search and ranked disease–target associations | Resolve the cancer to an Open Targets disease ID and supply seed genes. |
 | SynLethDB | Versioned HTTP responses for gene-to-partner lookup | Retrieve pair records and their reported context and citations for each seed. |
+| [Curated experimental pairs](../data/curated_experimental_pairs.csv) | Optional CSV with target symbols, cancer branches, model levels, and source citations | Supplement CRISPR and SynLethDB with branch-matched observations marked `N` in `RIPTAC?`. See [curated evidence matching](workflow.md#curated-experimental-pair-evidence). |
 | `data/gene_crosswalk_gencode_v23.jsonl` | Local annotated crosswalk with gene symbols, aliases, and UniProt accessions | Resolve source gene identifiers in the UI. Direct Python callers of `resolve_evidence_targets()` can use its default live UniProt resolver. |
 
 ## Data flow and module boundaries
@@ -24,7 +25,7 @@ The application supplies these inputs to the pair evidence adapters through conf
 | 3a    | `tools/SL_pair/crispr.py` · `search_combinatorial_crispr(cancer, cell_models, workbook)`    | Resolved `Cancer`, `CellModel` list, and configured workbook path                                                       | `SourceResult` with one `EvidenceRecord` per qualifying pair and screened cell line.                                                                         |
 | 3b    | `tools/SL_pair/seed.py` · `find_seed_genes(cancer, limit=5)`                                | `Cancer` from `resolve_cancer()`                                                                                        | Ranked list of `(gene_symbol, disease_id)` tuples. Example with placeholders: `[("GENE_ID1", "DISEASE_ID1")]`.                                               |
 | 3c    | `tools/SL_pair/synlethdb.py` · `search_synlethdb(cancer, cell_models)`                      | Resolved `Cancer`, available `CellModel` records, and seeds supplied by the default lookup or a `seed_lookup` override. | `SourceResult` with pair evidence, seed provenance, and any source or mapping error. This path can run without local cell models.                            |
-| 4     | `tools/SL_pair/synergy.py` · `resolve_evidence_targets(evidence_records)`                   | Combined evidence from both adapters                                                                                    | Calls the existing `tools/identifiers.resolve_targets()` once per distinct source symbol per run. Returns resolver records keyed by original source symbols. |
+| 4     | `tools/SL_pair/synergy.py` · `resolve_evidence_targets(evidence_records)`                   | Combined CRISPR, SynLethDB, and eligible curated evidence | Resolves the distinct source symbols and returns resolver records keyed by original source symbols. |
 | 5     | `tools/SL_pair/synergy.py` · `merge_synergy(cancer_id, evidence_records, resolved_targets)` | Selected cancer code, combined `EvidenceRecord` list, and mapping from original gene symbols to resolver records        | `TargetPair` and `UnresolvedPair` lists. Pass resolved pairs to cancer-context ranking.                                               |
 
 ### Cancer-context ranking
@@ -33,17 +34,18 @@ Call `tools.SL_pair.cancer_context.rank_sl_pairs(cancer, cell_models, pairs)` af
 
 | Tier | Highest supporting evidence                                                                                  |
 | ---- | ------------------------------------------------------------------------------------------------------------ |
-| 1    | Experimental synthetic lethality evidence with a matched DepMap model, including local combinatorial CRISPR. |
-| 2    | Computational synthetic lethality evidence with a matched DepMap model.                                      |
-| 3    | Other SynLethDB evidence annotated with a matched DepMap model.                                              |
-| 4    | Positive Open Targets direct association between the partner and the seed disease.                           |
-| 5    | No positive partner association established, including unavailable or failed lookups.                        |
+| 1    | Experimental evidence with a matched DepMap model, or curated in vivo, clinical-trial, or FDA approval evidence. |
+| 2    | Branch-matched curated in vitro evidence without experimental evidence in a matched DepMap model. |
+| 3    | Computational synthetic lethality evidence with a matched DepMap model. |
+| 4    | Other SynLethDB evidence annotated with a matched DepMap model. |
+| 5    | Positive Open Targets direct association between the partner and the seed disease. |
+| 6    | No positive partner association established, including unavailable or failed lookups. |
 
-The model scope includes the selected OncoTree cancer and its descendants. SynLethDB maps labels through the shared DepMap alias index and preserves labels that map ambiguously. The ranker records matched model IDs and their evidence indices. A pair with any matched model skips the Open Targets fallback. A cancer label alone still appears in the original evidence and triggers the fallback when there is no matched model.
+The model scope includes the selected OncoTree cancer and its descendants. SynLethDB maps labels through the shared DepMap alias index and preserves labels that map ambiguously. The ranker records matched model IDs and their evidence indices. Open Targets fallback applies to pairs without curated evidence or a matched model.
 
-The fallback uses the partner and Open Targets disease ID from each seed reference. Reversed seed orientations can each contribute a partner association. The Open Targets reader pages through positive direct disease associations and caches the result per disease for the ranking call, including lookup failures. Matching prefers the resolved Ensembl ID and uses the approved symbol when that ID is unavailable. Within tier 4, partner association score breaks any expression ties, followed by pair ID. Each fallback records its score and status. A missing association has a null score and remains eligible at tier 5.
+The fallback uses the partner and Open Targets disease ID from each seed reference. Reversed seed orientations can each contribute a partner association. The Open Targets reader pages through positive direct disease associations and caches the result per disease for the ranking call, including lookup failures. Matching prefers the resolved Ensembl ID and uses the approved symbol when that ID is unavailable. Within tier 5, partner association score breaks any expression ties, followed by pair ID. Each fallback records its score and status. A missing association has a null score and remains at tier 6.
 
-This ranking measures how well the available SL evidence relates to the queried cancer. Tumor-to-normal expression specificity and target safety remain independent assessments. A matched cell line supports relevance to the query and cannot establish selective activity across cancers.
+All curated pairs receive a specificity assessment for the query cancer. In vitro pairs go through standard safety screening. Curated pairs with in vivo or higher evidence enter the eligible pool outside the regular shortlist limit and receive full effect, evidence, and safety scores under the literature-based scoring rules.
 
 ### Tumor-to-normal expression within each tier
 

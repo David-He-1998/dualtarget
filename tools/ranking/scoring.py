@@ -23,7 +23,7 @@ SPECIFICITY_ANCHORS = {
     "healthy_fold_change": (1, 4, 8),
     "systemic_fold_change": (1, 2, 4),
 }
-SL_TIERS = {1: 10, 2: 7.5, 3: 5, 4: 2.5, 5: 0}
+SL_TIERS = {1: 10, 2: 8, 3: 6, 4: 4, 5: 2, 6: 0}
 RIPTAC_TIERS = {1: 10, 2: 5, 3: 0}
 
 
@@ -182,7 +182,7 @@ def score_assessment(record, pathway, compound, compound_incomplete):
         effect = sl_effect(record)
         context = record.get("cancer_context", {})
         tier = SL_TIERS.get(context.get("tier"))
-        if context.get("tier") == 5:
+        if context.get("tier") == 6:
             associations = context.get("partner_associations", ())
             if not associations or any(
                 item.get("status") != "no_known_association"
@@ -211,6 +211,10 @@ def score_assessment(record, pathway, compound, compound_incomplete):
         "effect": effect, "tier": tier, "safety": safety.get("safety_score"),
         "specificity": specificity, "compound": compound,
     }
+
+    if record.get("curated_direct_eligible"):
+        values.update(effect=10, tier=10, safety=10)
+        incomplete.difference_update(("effect", "tier", "safety"))
 
     # Retain numeric but provisional evidence and normalize over scored weight.
     incomplete.update(key for key, value in values.items() if value is None)

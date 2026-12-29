@@ -153,6 +153,8 @@ The screen returns `eligible_orientations` and `excluded_orientations` in input 
 
 Each result updates `anchor_safety_status` and adds a `safety` record with the complete `anchor` assessment, its nullable 0–10 `safety_score` and `evidence_status`, and `exclusion_reason` set to `anchor_red_flag` for excluded orientations or null for eligible orientations. The screen covers the supplied shortlist. A reverse orientation outside that shortlist has no safety result.
 
+Confirmed in vitro RIPTACs remain subject to anchor safety even when their literature evidence reserves a shortlist place. The workflow assigns directly eligible curated SL pairs and confirmed RIPTACs with in vivo or higher evidence a 10-point safety score under the literature-based scoring rules. Their `safety.basis` is `curated_experimental_evidence`, and the UI labels the source of the score. [Curated evidence in the workflow](workflow.md#curated-experimental-pair-evidence)
+
 ## Regression cases from the original handoff
 
 - **PCSK9** exercises manual evidence and conflicting findings. The curated diabetes signals include a reference to FOURIER (PMID 28927706). Contradicted rows remain visible without a phenome-wide deduction.

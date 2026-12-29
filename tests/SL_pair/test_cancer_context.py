@@ -130,7 +130,7 @@ class CancerContextTests(unittest.TestCase):
         ranked, = rank_sl_pairs(CANCER, [], [pair], association_lookup=lookup)
         lookup.assert_called_once_with(DISEASE_ID)
         context = ranked["cancer_context"]
-        self.assertEqual(context["tier"], 5)
+        self.assertEqual(context["tier"], 6)
         self.assertEqual(
             [(row["partner_gene"], row["status"], row["score"])
              for row in context["partner_associations"]],

@@ -47,9 +47,10 @@ def biological_rank_key(pair):
         pair["biological_tier"],
         pair["biological_tier_provisional"],
         1 if spatial is None else -spatial,
-        -anchor["systemic_fold_change"],
-        -anchor["healthy_fold_change"],
-        pair["effector"]["median_gene_effect"],
+        float("inf") if anchor["systemic_fold_change"] is None else -anchor["systemic_fold_change"],
+        float("inf") if anchor["healthy_fold_change"] is None else -anchor["healthy_fold_change"],
+        (float("inf") if pair["effector"]["median_gene_effect"] is None
+         else pair["effector"]["median_gene_effect"]),
     )
 
 
@@ -72,7 +73,7 @@ def riptac_rank_key(pair):
     return (
         *biological_rank_key(pair),
         1 if coverage is None else -coverage,
-        -anchor["tumor_coverage"],
+        float("inf") if anchor["tumor_coverage"] is None else -anchor["tumor_coverage"],
         protein.get(anchor["protein_support"], 1),
         pair["orientation_id"],
     )

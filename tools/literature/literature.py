@@ -407,7 +407,7 @@ class _Sources:
             is_document = url.endswith("/fullTextXML") or source == "Google Patents"
             payload = response.text if is_document else response.json()
         except requests.HTTPError as error:
-            if source == "PubChem" and error.response.status_code == 404:
+            if source in {"PubChem", "openFDA"} and error.response.status_code == 404:
                 report["status"] = "empty"
             else:
                 report.update(status="error", message=str(error))
