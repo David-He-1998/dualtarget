@@ -7,48 +7,58 @@ Future development may include spatial proximity, whole genome scan for syntheti
 
 ## Workflow
 
-In Streamlit, choose **Synthetic lethality**, **RIPTAC-like**, or **Both pathways** before running a screen. The per-pathway candidate limit applies before safety screening. The web runner continues from discovery through safety, degrader lookup, and scoring. [Web runner](../tools/web/jobs.py)
+In Streamlit, choose **Synthetic lethality**, **RIPTAC-like**, or **Both pathways** before running a screen. The per-pathway limit applies to the regular shortlist. Confirmed curated RIPTACs and directly eligible curated SL pairs have reserved places outside that limit. [Web runner](../tools/web/jobs.py)
 
 ```mermaid
 flowchart TD
-    A[Cancer input] --> B[Resolve cancer and identifiers]
+    A["Cancer input"] --> B["Resolve cancer"]
+    B --> C["Check curated pair library"]
+    C --> SL["SL pathway"]
+    C --> RP["RIPTAC-like pathway"]
 
-    B --> C[SL pair retrieval]
-    B --> D[Select RIPTAC-like anchors and effectors]
+    SL --> SE{"Curated pair with advanced evidence?"}
+    RP --> RE{"Confirmed curated RIPTAC with advanced evidence?"}
 
-    C --> E[Assess SL evidence]
-    D --> F[Generate anchor–effector orientations]
+    SE -->|No| SL1["Retrieve and merge SL evidence"]
+    SE -->|"Yes · assess specificity"| SP["Eligible SL pairs"]
+    RE -->|Yes| RC["Calculate specificity score"]
+    RE -->|No| RP1["Select anchors and effectors"]
 
-    E --> GX[Assess tumor-to-normal expression for both SL targets]
-    GX --> G[Rank SL pairs by cancer context and within-tier expression]
-    F --> H[Rank by gene and paired-model evidence]
+    SL1 --> SL2["Assess tumor-to-normal specificity"]
+    SL2 --> SL3["Rank SL pairs by cancer context"]
+    SL3 --> SL4["Screen both targets for safety"]
+    SL4 --> SS{"Red flag on either target?"}
+    SS -->|Yes| SX["Exclude SL pair"]
+    SS -->|No| SP
 
-    G --> I[SL safety assessment]
-    H --> J[RIPTAC-like anchor safety assessment]
+    RC --> EP["Eligible RIPTAC-like pairs"]
+    RP1 --> RP2["Generate anchor–effector orientations"]
+    RP2 --> RP3["Rank orientations by biological and model evidence"]
+    RP3 --> RP4["Screen anchor for safety"]
+    RP4 --> RS{"Red flag on the anchor?"}
+    RS -->|No| EP
+    RS -->|Yes| RX["Exclude orientation"]
 
-    I --> K{Either target has a red flag?}
-    J --> L{Anchor has a red flag?}
-
-    K -->|Yes| M[Exclude from SL pathway]
-    L -->|Yes| N[Exclude orientation from RIPTAC-like pathway]
-
-    K -->|No| O[Eligible SL pairs]
-    L -->|No| P[Keep eligible anchor–effector orientation]
-
-    O --> Q[Merge eligible pairs]
-    P --> Q
-
-    Q --> R[Search existing degraders]
-    R --> S[Record coverage and shared-degrader evidence]
-    S --> Z[Score and rank eligible assessments]
-    Z --> Y[Report ranked pairs and safety exclusion counts]
-    M --> Y
-    N --> Y
-
-    Y -.-> AA[User selects fully covered pairs]
-    AA --> AB[Run standalone conjugation review]
-    AB --> AC[Separate reaction evidence report]
+    SP --> M["Merge eligible pairs"]
+    EP --> M
+    M --> D["Search existing degraders"]
+    D --> DC["Record target coverage and dual-degrader evidence"]
+    DC --> Q["Score and rank eligible assessments"]
+    Q --> Y["Report ranked pairs and safety exclusion counts"]
+    Y -.-> CR["Select fully covered pairs"]
+    CR --> REVIEW["Run optional conjugation review"]
+    REVIEW --> OUT["Separate reaction evidence report"]
 ```
+
+### Curated experimental pair evidence
+
+After resolving the cancer, read the [curated experimental pair table](../data/curated_experimental_pairs.csv) as an optional supplementary source. Each row represents evidence from a single publication or source and can list multiple cancers. In `cancer_type`, each JSON key is a top cancer node and its value lists reported subtypes. Match each entry against the pinned OncoTree lineage. For in vitro evidence, the deepest resolvable node in the reported branch must be the query cancer or a descendant. If none of the listed subtypes resolve, use the recognized top node. For in vivo, clinical trial, or FDA approval evidence, accept a matching top node, including ancestors such as `TISSUE`. Keep the author's subtype text and source citation in the assessment.
+
+The automated positive-pair search is available as a standalone tool. Screening reads the curated CSV directly. [Standalone search](literature_search.md#standalone-positive-pair-search)
+
+Send confirmed RIPTACs (`Y`) to the RIPTAC-like pathway and other pairs (`N`) to either selected pathway. In vitro SL observations use standard safety and rank at tier 1 with matched experimental DepMap evidence or tier 2 without it. Confirmed in vitro RIPTACs receive maximum spatial compatibility and a reserved shortlist place. They still require anchor safety clearance. They reach tier 1 if both targets pass specificity and dependency and stay at tier 2 if either check fails or is unavailable. Other curated pairs entering the RIPTAC-like pathway follow its usual role, spatial, and safety assessments. [RIPTAC-like biological tiers](RIPTAC_like_pairs.md#72-biological-tier-classification)
+
+SL records and confirmed RIPTAC orientations with in vivo or higher evidence enter the eligible pool outside the computational limit. The ranking assigns full effect, evidence, and safety scores based on that evidence. Specificity and degrader suitability are still evaluated.
 
 ### Synthetic lethality (SL) Pair evidence retrieval
 
@@ -106,7 +116,7 @@ After reading the pair report, users can select fully covered pairs in the Strea
 After safety screening and degrader lookup, score each eligible SL assessment and RIPTAC-like orientation on the same 0–10 scale. The existing pathway ranks determine which candidates reach safety screening.
 
 - **Biological effect strength.** For SL, take the median compatible normalized genetic interaction score within each cancer-matched model, then the median across models. Interpolate interaction scores of 0, −0.5, and −1.5 to 0, 5, and 10. For RIPTAC-like, map median effector gene effects of 0, −0.5, and −1.0 to 0, 5, and 10. Interpolate between anchors and clip at the endpoints.
-- **Evidence tier.** Map SL cancer-context tiers 1–5 to 10, 7.5, 5, 2.5, and 0. Leave tier 5 unscored if the fallback association lookup was unresolved. Map RIPTAC-like biological tiers 1–3 to 10, 5, and 0 and carry forward provisional tier status.
+- **Evidence tier.** Map SL cancer-context tiers 1–6 to 10, 8, 6, 4, 2, and 0. Leave tier 6 unscored if the fallback association lookup was unresolved. Map RIPTAC-like biological tiers 1–3 to 10, 5, and 0 and carry forward provisional tier status.
 - **Target safety.** Use the existing SL pair or RIPTAC-like anchor safety score and carry forward its evidence status.
 - **Cancer specificity.** For each required target, take the lowest score across median TPM, tumor coverage, healthy fold change, and full systemic fold change. The 0-point anchors are 0 TPM, 0% coverage, 1× healthy fold change, and 1× systemic fold change. The 5-point anchors are 10 TPM, 50%, 4×, and 2×. The 10-point anchors are 20 TPM, 90%, 8×, and 4×. Interpolate between anchors and clip at the endpoints. SL uses the lower of the two target scores. RIPTAC-like uses the anchor score. A required target with unknown specificity leaves the component unscored.
 - **Degrader suitability.** For each target, award the best catalog match 3 points, or 6 for a referenced curated degradation assay, or 8 for qualifying target-specific quantitative degradation evidence. Add 2 if that compound has a recorded SMILES. Average both target scores. A completed lookup without a match gives 0 for that target. An incomplete search without a match leaves the component unscored. Missing activity exports make the component provisional if they could improve the current best match.
@@ -178,6 +188,7 @@ The protein checker uses gnomAD, HPA, Open Targets, and the local manual evidenc
 
 ## Evidence and output
 
+- **Explore pair evidence** shows dual-degrader matches first, followed by individual target matches. Curated pair evidence includes the tested cancer subtype, the resolved query cancer, the experimental evidence level, and clickable literature sources. The report omits the missing genetic-interaction message for directly eligible curated SL pairs.
 - Synergy score and method, experimental cancer/cell line, evidence type, references and uncertainty.
 - Individual target safety findings and exclusion reason; cancer specificity as supplementary evidence.
 - Individual degraders, modality, structure, degradation evidence, recruited machinery, and reported chemical availability.

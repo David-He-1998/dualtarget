@@ -355,6 +355,10 @@ If both proteins satisfy S and L, evaluate both possible anchor–effector orien
 
 Do not interpret an unknown property as a confirmed negative property. Assign provisional tiers when additional evidence is missing.
 
+Curated in vivo, clinical trial, or FDA approval evidence is equivalent to tier 1. Curated in vitro evidence is equivalent to tier 2 unless both proteins satisfy S and L, in which case the orientation is tier 1. These assignments use the tiers in the table above.
+
+A confirmed in vitro RIPTAC retains a shortlist place and proceeds to anchor safety even if its cohort measurements fail the usual role requirements. Confirmed RIPTACs with in vivo or higher evidence enter the eligible pool directly. Other curated pairs still have to meet the usual role and safety requirements.
+
 #### 7.3. Candidate ranking
 
 Rank pairs using the following order:

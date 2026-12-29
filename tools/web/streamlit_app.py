@@ -421,6 +421,15 @@ def render_pairs(report, demo):
         )
         pair = matches[key]
         with st.expander("Explore pair evidence"):
+            dual_matches = pair.get("dual_degrader_matches", ())
+            if dual_matches:
+                st.markdown(f'**Dual-degrader matches** · {pair["shared_compounds"]}')
+                for compound in dual_matches:
+                    basis = {
+                        "curated_reference": "Curated evidence for both targets",
+                        "target_specific_measurements": "Degradation measurements for both targets",
+                    }.get(compound["evidence_basis"])
+                    st.write(compound["name"] + (f" · {basis}" if basis else ""))
             for target in pair["targets"]:
                 count = target["compound_count"]
                 label = "degrader match" if count == 1 else "degrader matches"
@@ -440,7 +449,7 @@ def render_pairs(report, demo):
                 if assessment.get("evidence_tier") is not None:
                     fields.append(f'Evidence tier {assessment["evidence_tier"]}')
                 st.write(" · ".join(filter(None, fields)))
-                show_pair_evidence(assessment)
+                show_pair_evidence(assessment, report["cancer"])
 
 
 def render_pathway_assessments(pairs, pathway, filter_key):
@@ -485,13 +494,15 @@ def render_pathway_assessments(pairs, pathway, filter_key):
             )
 
 
-def show_pair_evidence(assessment):
+def show_pair_evidence(assessment, query_cancer):
     """Display measurements behind one pathway assessment.
 
     Parameters
     ----------
     assessment : dict
         Browser assessment assembled by summarize_pair().
+    query_cancer : str
+        Resolved cancer name from the active browser report.
 
     Returns
     -------
@@ -505,13 +516,40 @@ def show_pair_evidence(assessment):
             "cell_line": "Cell line", "depmap_id": "DepMap ID",
             "synergy_score": "GI", "score_method": "Method", "fdr": "FDR",
         }), hide_index=True)
-    elif assessment["pathway"] == "SL":
+    elif (
+        assessment["pathway"] == "SL"
+        and assessment.get("safety_basis") != "curated_experimental_evidence"
+    ):
         st.caption("No measured genetic interaction was recorded for this pair.")
+    for evidence in assessment.get("curated_evidence", ()):
+        indications = ", ".join(evidence.get("matched_indications") or evidence["matched_nodes"])
+        links = []
+        for source in evidence["doi_or_source"].split(";"):
+            source = source.strip()
+            if source.startswith("10."):
+                source = f"https://doi.org/{source}"
+            if urlsplit(source).scheme in {"https", "http"} and urlsplit(source).netloc:
+                links.append(f"[open record](<{source}>)")
+        if not links:
+            links = [f"[PMID {pmid}](https://pubmed.ncbi.nlm.nih.gov/{pmid}/)"
+                     for raw in evidence["pmid"].split(";") if (pmid := raw.strip()).isdigit()]
+        citation = f'See {", ".join(links)} for detail.' if links else "Literature source unavailable."
+        st.markdown(
+            f"Pair retrieved from literature. It is tested in the {indications} "
+            f"and it may be applicable to your query cancer {query_cancer} since "
+            "the tested cancer is in the same branch as your query or the pair "
+            "is a recognized universal cancer target. "
+            f'Experiment evidence level is "{evidence["experimental_model"]}". {citation}'
+        )
+        if evidence["dual_target_effect"]:
+            st.write(evidence["dual_target_effect"])
     if assessment.get("median_gene_effect") is not None:
         st.write(f'Median effector gene effect {assessment["median_gene_effect"]:.3g}')
     if assessment.get("dependency_coverage") is not None:
         st.write(f'Effector dependency coverage {assessment["dependency_coverage"]:.1%}')
-    if assessment.get("status"):
+    if assessment.get("safety_basis") == "curated_experimental_evidence":
+        st.caption("Safety score assigned from curated experimental evidence.")
+    elif assessment.get("status"):
         st.caption(f'Safety evidence · {assessment["status"]}')
     for row in assessment.get("expression", ()):
         measurements = [

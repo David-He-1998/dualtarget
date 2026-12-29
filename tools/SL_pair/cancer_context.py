@@ -15,8 +15,8 @@ from .synlethdb import EXPERIMENTAL_SOURCES
 
 MATCH_TIERS = {
     "experimental": 1,
-    "computational": 2,
-    "other": 3,
+    "computational": 3,
+    "other": 4,
 }
 
 
@@ -237,7 +237,13 @@ def rank_sl_pairs(
 
         associations = []
         best_score = None
-        if matches:
+        curated = [row["curated"] for row in pair["evidence"] if "curated" in row]
+        direct = any(row["advanced"] for row in curated)
+        if direct:
+            tier = 1
+        elif curated:
+            tier = 1 if any(match["category"] == "experimental" for match in matches) else 2
+        elif matches:
             tier = min(MATCH_TIERS[match["category"]] for match in matches)
         else:
             # Share each disease lookup across all unmatched partners.
@@ -277,9 +283,9 @@ def rank_sl_pairs(
                  if row["score"] is not None),
                 default=None,
             )
-            tier = 4 if best_score is not None else 5
+            tier = 5 if best_score is not None else 6
 
-        result = {**pair, "cancer_context": {
+        result = {**pair, "curated_direct_eligible": direct, "cancer_context": {
             "tier": tier,
             "cell_line_status": (
                 "matched" if matches

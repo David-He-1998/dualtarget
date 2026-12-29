@@ -13,6 +13,7 @@ from tools.SL_pair.synlethdb import search_synlethdb
 from tools.SL_pair.synergy import merge_synergy, resolve_evidence_targets
 from tools.cancer_resolution.cancer import resolve_broad_cancer, resolve_cancer
 from tools.cancer_resolution.depmap import find_cell_models
+from tools.curated_pairs import load_curated_pairs
 from tools.identifiers import resolve_crosswalk_targets
 from tools.literature.literature import search_literature
 from tools.pipeline import search_candidate_degraders
@@ -83,8 +84,10 @@ def run_screen(request, data_dir, progress, *, cache=None):
     limit = request["limit"]
     previous = cache.get("report")
     previous_limit = cache.get("limit", 0)
+    reserved = {path: row.get("curated_shortlist_count", 0)
+                for path, row in pathway_stats.items()}
     if previous and all(
-        min(limit, len(records)) <= previous["pathway_stats"][path]["shortlisted"]
+        min(limit + reserved[path], len(records)) <= previous["pathway_stats"][path]["shortlisted"]
         for path, records in (("SL", sl), ("RIPTAC-like", orientations))
         if path in pathway_stats
     ):
@@ -92,8 +95,12 @@ def run_screen(request, data_dir, progress, *, cache=None):
         return shortlist_report(previous, limit)
 
     # Screen only candidates beyond the previous completed shortlist.
-    sl_batch = sl[previous_limit:limit]
-    riptac_batch = orientations[previous_limit:limit]
+    sl_reserved = reserved.get("SL", 0)
+    riptac_reserved = reserved.get("RIPTAC-like", 0)
+    sl_batch = sl[previous_limit + sl_reserved if previous else 0:limit + sl_reserved]
+    riptac_batch = orientations[
+        previous_limit + riptac_reserved if previous else 0:limit + riptac_reserved
+    ]
     progress(f"Screening target safety ({len(sl_batch)} SL, {len(riptac_batch)} RIPTAC-like)")
     sl_results = screen_sl_safety(sl_batch)
     riptac_results = screen_riptac_safety(riptac_batch)
@@ -113,7 +120,7 @@ def run_screen(request, data_dir, progress, *, cache=None):
     stats = {}
     for path, records in (("SL", sl), ("RIPTAC-like", orientations)):
         if path in pathway_stats:
-            shortlisted = min(limit, len(records))
+            shortlisted = min(limit + reserved[path], len(records))
             passed = len(eligible[path])
             stats[path] = {**pathway_stats[path], "shortlisted": shortlisted,
                            "eligible": passed, "excluded": shortlisted - passed}
@@ -157,6 +164,10 @@ def discover_candidates(request, data_dir, progress, limit):
         raise ValueError(resolution["message"])
     cancer = resolution["cancer"]
     warnings = []
+    curated = load_curated_pairs(cancer, catalog, data_dir)
+    lookup = partial(
+        resolve_crosswalk_targets, crosswalk=data_dir / "gene_crosswalk_gencode_v23.jsonl",
+    )
     pathway_stats = {}
     sl = []
     orientations = []
@@ -177,26 +188,33 @@ def discover_candidates(request, data_dir, progress, limit):
                 warnings.append(f"{name} evidence: {status}.")
         progress("Resolving SL targets from the local gene crosswalk")
         records = [row for source in sources.values() for row in source["records"]]
-        lookup = partial(
-            resolve_crosswalk_targets, crosswalk=data_dir / "gene_crosswalk_gencode_v23.jsonl",
-        )
+        records.extend(row for row in curated if not row["curated"]["riptac"])
         pairs, unresolved = merge_synergy(
             cancer["cancer_id"], records, resolve_evidence_targets(records, target_lookup=lookup),
         )
         if unresolved:
             warnings.append(f"{len(unresolved)} SL pairs have unresolved targets.")
         progress(f"Ranking {len(pairs):,} SL pairs")
-        sl = rank_sl_pairs(cancer, models, pairs, data_dir=data_dir, progress=progress)[:limit]
-        pathway_stats["SL"] = {"candidates": len(pairs), "shortlisted": len(sl)}
+        ranked = rank_sl_pairs(cancer, models, pairs, data_dir=data_dir, progress=progress)
+        direct = [pair for pair in ranked if pair["curated_direct_eligible"]]
+        sl = direct + [pair for pair in ranked if not pair["curated_direct_eligible"]][:limit]
+        pathway_stats["SL"] = {"candidates": len(pairs), "shortlisted": len(sl),
+                               "curated_shortlist_count": len(direct)}
     if request["pathway"] in {"RIPTAC-like", "both"}:
         progress("Ranking RIPTAC-like orientations")
+        curated_pairs, unresolved = merge_synergy(
+            cancer["cancer_id"], curated, resolve_evidence_targets(curated, target_lookup=lookup),
+        )
+        if unresolved:
+            warnings.append(f"{len(unresolved)} curated RIPTAC-like pairs have unresolved targets.")
         riptac = rank_riptac_pairs(
-            cancer, data_dir, limit=limit, progress=progress,
+            cancer, data_dir, limit=limit, progress=progress, curated_pairs=curated_pairs,
         )
         orientations = riptac["pairs"]
         pathway_stats["RIPTAC-like"] = {
             "anchors": riptac["anchor_count"], "effectors": riptac["effector_count"],
             "candidates": riptac["orientation_count"], "shortlisted": len(orientations),
+            "curated_shortlist_count": sum(bool(pair.get("curated_shortlist")) for pair in orientations),
         }
 
     cohorts = mapping["cancers"]
@@ -253,7 +271,8 @@ def shortlist_report(report, limit):
         paths = []
         rankings = []
         for path, field in PATHWAY_FIELDS:
-            saved[field] = [row for row in pair[field] if row["pathway_rank"] <= limit]
+            cutoff = limit + report["pathway_stats"].get(path, {}).get("curated_shortlist_count", 0)
+            saved[field] = [row for row in pair[field] if row["pathway_rank"] <= cutoff]
             if saved[field]:
                 paths.append(path)
                 counts[path] += len(saved[field])
@@ -266,7 +285,7 @@ def shortlist_report(report, limit):
                                  pair["cancer_id"], pair["pair_id"]))
     stats = {}
     for path, row in report["pathway_stats"].items():
-        shortlisted = min(row["shortlisted"], limit)
+        shortlisted = min(row["shortlisted"], limit + row.get("curated_shortlist_count", 0))
         stats[path] = {**row, "shortlisted": shortlisted, "eligible": counts[path],
                        "excluded": shortlisted - counts[path]}
     accessions = {
@@ -315,7 +334,15 @@ class Jobs:
             cache = {}
             screen_key = None
             if kind == "screen":
-                screen_key = (" ".join(request["cancer"].casefold().split()), request["pathway"])
+                curated_path = self.data_dir / "curated_experimental_pairs.csv"
+                try:
+                    curated_revision = curated_path.stat().st_mtime_ns
+                except FileNotFoundError:
+                    curated_revision = None
+                screen_key = (
+                    " ".join(request["cancer"].casefold().split()), request["pathway"],
+                    curated_revision,
+                )
                 latest = next(
                     (row for row in reversed(self.records.values())
                      if row.get("screen_key") == screen_key and row["status"] == "done"),

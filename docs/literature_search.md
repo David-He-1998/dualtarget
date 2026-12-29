@@ -2,6 +2,10 @@
 
 Run the standalone literature module after reviewing the pair report. Select pairs with degrader coverage for both proteins to retrieve published conjugation strategies and structure-based reaction precedents in a separate report. The search is outside scoring and ranking. [Workflow](workflow.md#optional-degrader-conjugation-review)
 
+## Standalone positive-pair search
+
+`tools/literature/positive_pairs.py` is available for exploratory searches. It retrieves publication leads and can include ClinicalTrials.gov and openFDA records. The screening workflow uses the curated CSV as its literature evidence input. [Curated evidence in the workflow](workflow.md#curated-experimental-pair-evidence)
+
 ## Input and usage
 
 In Streamlit, run a live screen and select fully covered pairs in the **Conjugation review** tab. The UI submits the selected IDs with the active report and considers up to one compound per target. The standalone CLI reads a saved degrader report and defaults to two compounds per target. [Web review job](../tools/web/jobs.py)

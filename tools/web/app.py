@@ -97,6 +97,14 @@ def summarize_pair(pair, compounds, lookups=None):
                 "evidence_tier": context.get("tier") if not anchor else entry.get("biological_tier"),
                 "expression": expression_rows,
                 "interactions": interactions,
+                "curated_evidence": [
+                    {field: record["curated"][field] for field in (
+                        "evidence_id", "matched_nodes", "matched_indications", "experimental_model",
+                        "doi_or_source", "pmid", "dual_target_effect",
+                    )}
+                    for record in entry.get("evidence", ()) if "curated" in record
+                ],
+                "safety_basis": safety.get("basis"),
                 "median_gene_effect": effector.get("median_gene_effect"),
                 "dependency_coverage": effector.get("dependency_coverage"),
             })
@@ -132,10 +140,19 @@ def summarize_pair(pair, compounds, lookups=None):
             "compound_names": [row["name"] for row in compound_evidence],
             "compound_evidence": compound_evidence,
         })
+    dual_degraders = pair.get("dual_degraders", ())
     return {
         "pair_id": pair["pair_id"], "cancer_id": pair["cancer_id"],
         "pathway": pair.get("discovery_pathway"), "coverage": pair["coverage"],
-        "shared_compounds": len(pair.get("dual_degraders", ())),
+        "shared_compounds": len(dual_degraders),
+        "dual_degrader_matches": [
+            {
+                "name": compounds.get(hit["compound_id"], {}).get("compound_name")
+                or hit["compound_id"],
+                "evidence_basis": hit.get("evidence_basis"),
+            }
+            for hit in dual_degraders[:5]
+        ],
         "targets": targets, "assessments": assessments,
     }
 

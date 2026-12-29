@@ -192,9 +192,85 @@ def spatially_scored_pairs(anchors, effectors, cancer_id, data_dir, evidence):
         yield pair
 
 
+def curated_orientations(pairs, features, cancer_id, data_dir):
+    """Build literature-supported orientations using the same cohort features.
+
+    Parameters
+    ----------
+    pairs : list of dict
+        Resolved curated observations grouped by merge_synergy().
+    features : pandas.DataFrame
+        Cohort features from build_protein_features().
+    cancer_id : str
+        Resolved OncoTree code.
+    data_dir : path-like
+        Processed data loaded by assess_spatial_codistribution().
+
+    Returns
+    -------
+    dict
+        Example: {"PROSTATE:P10275>O60885": {"biological_tier": 1, ...}}.
+    """
+    targets = {target["ensembl_id"]: target for pair in pairs
+               for target in (pair["target_a"], pair["target_b"])}
+    metrics = {row["ensembl_id"]: row for row in candidate_records(features, targets)}
+    localization = load_localization(targets, data_dir) if targets else {}
+    result = {}
+    for pair in pairs:
+        for first, second in (("target_a", "target_b"), ("target_b", "target_a")):
+            anchor, effector = (
+                {**dict.fromkeys(CANDIDATE_FIELDS), **pair[key],
+                 **metrics.get(pair[key]["ensembl_id"], {})}
+                for key in (first, second)
+            )
+            selected = []
+            for evidence in pair["evidence"]:
+                curated = evidence["curated"]
+                if curated["riptac"]:
+                    anchor_slot = next((slot for slot in ("1", "2")
+                                        if curated[f"target_{slot}_role"] == "anchor"), None)
+                    if anchor_slot is None:
+                        continue
+                    anchor_name = curated[f"target_{anchor_slot}"]
+                    if anchor_name.casefold() != anchor["gene_symbol"].casefold() and (
+                        anchor_name.casefold() not in {
+                            alias.casefold() for alias in anchor.get("aliases", ())
+                        }
+                    ):
+                        continue
+                selected.append(evidence)
+            if not selected:
+                continue
+            confirmed = any(row["curated"]["riptac"] for row in selected)
+            direct = any(row["curated"]["riptac"] and row["curated"]["advanced"]
+                         for row in selected)
+            normal = anchor["is_specific"] is True and effector["is_dependent"] is True
+            if not confirmed and not normal:
+                continue
+            full_features = normal and anchor["is_dependent"] is True and effector["is_specific"] is True
+            advanced = direct or (normal and any(row["curated"]["advanced"] for row in selected))
+            anchor_id, effector_id = anchor["uniprot_id"], effector["uniprot_id"]
+            key = f"{cancer_id}:{anchor_id}>{effector_id}"
+            spatial = assess_spatial_codistribution(
+                anchor, effector, data_dir, localization=localization,
+            )
+            if confirmed:
+                spatial.update(spatial_score=2, spatial_match="curated_riptac")
+            result[key] = {
+                "pair_id": pair["pair_id"], "orientation_id": key, "cancer_id": cancer_id,
+                "anchor": anchor, "effector": effector,
+                "anchor_id": anchor_id, "effector_id": effector_id,
+                "biological_tier": 1 if advanced or full_features else 2,
+                "biological_tier_provisional": False,
+                "spatial": spatial, "evidence": selected, "anchor_safety_status": "not_run",
+                "curated_shortlist": confirmed, "curated_direct_eligible": direct,
+            }
+    return result
+
+
 def rank_riptac_pairs(cancer, data_dir, *, limit=20,
                       specificity_thresholds=None, dependency_thresholds=None,
-                      anchor_tpm=10.0, effector_tpm=10.0, progress=None):
+                      anchor_tpm=10.0, effector_tpm=10.0, progress=None, curated_pairs=()):
     """Screen one cancer and return the highest-ranked orientations.
 
     Parameters
@@ -211,6 +287,8 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
         Model expression thresholds passed to assess_coexpression().
     progress : callable or None, optional
         Receives occasional progress messages during ranking.
+    curated_pairs : iterable of dict, optional
+        Resolved curated observations grouped by merge_synergy().
 
     Returns
     -------
@@ -247,24 +325,33 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
         "orientation_count": count,
         "pairs": [],
     }
-    if not count:
+    curated = curated_orientations(curated_pairs, features, code, data_dir)
+    regular_curated = [pair for pair in curated.values() if not pair["curated_shortlist"]]
+    guaranteed = [pair for pair in curated.values() if pair["curated_shortlist"]]
+    report["orientation_count"] += sum(
+        pair["anchor_id"] not in anchor_ids or pair["effector_id"] not in effector_ids
+        for pair in curated.values()
+    )
+    if not count and not curated:
         return report
 
     if progress:
         progress(f"Ranking {count:,} RIPTAC-like orientations")
     evidence = load_localization(targets, data_dir)
-    pairs = spatially_scored_pairs(
-        anchors, effectors, code, data_dir, evidence
-    )
-    shortlist = heapq.nsmallest(limit + 1, pairs, key=biological_rank_key)
+    def regular_orientations():
+        """Yield ranked candidates once per orientation, with curated evidence if present."""
+        yield from regular_curated
+        for pair in spatially_scored_pairs(anchors, effectors, code, data_dir, evidence):
+            if pair["orientation_id"] not in curated:
+                yield pair
+
+    shortlist = heapq.nsmallest(limit + 1, regular_orientations(), key=biological_rank_key)
     if len(shortlist) > limit:
         boundary = biological_rank_key(shortlist[limit - 1])
         if biological_rank_key(shortlist[limit]) == boundary:
             # Evaluate every orientation tied at the cutoff before ranking.
             shortlist = [
-                pair for pair in spatially_scored_pairs(
-                    anchors, effectors, code, data_dir, evidence,
-                )
+                pair for pair in regular_orientations()
                 if biological_rank_key(pair) <= boundary
             ]
         else:
@@ -272,7 +359,7 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
     effect_threshold = dependency_settings(
         data_dir, dependency_thresholds
     )["gene_effect"]
-    for number, pair in enumerate(shortlist, 1):
+    for number, pair in enumerate(guaranteed + shortlist, 1):
         if progress:
             progress(f"Checking RIPTAC-like model evidence ({number:,}/{len(shortlist):,})")
         pair["coexpression"] = assess_coexpression(
@@ -280,7 +367,8 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
             anchor_tpm=anchor_tpm, effector_tpm=effector_tpm,
             effect_threshold=effect_threshold,
         )
-    report["pairs"] = sorted(shortlist, key=riptac_rank_key)[:limit]
+    report["pairs"] = (sorted(guaranteed, key=riptac_rank_key)
+                       + sorted(shortlist, key=riptac_rank_key)[:limit])
     return report
 
 

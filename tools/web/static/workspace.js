@@ -57,6 +57,15 @@ function showDetail(pair) {
   $("detail-id").textContent = pair.cancer_id + " · " + pair.pair_id;
   const content = $("detail-content");
   content.replaceChildren();
+  if (pair.shared_compounds) {
+    const dual = element("section", undefined, "detail-card");
+    dual.append(element("h3", "Dual-degrader matches"));
+    dual.append(element("p", formatCount.format(pair.shared_compounds) + " catalog matches", "muted"));
+    const list = element("ul");
+    for (const hit of pair.dual_degrader_matches ?? []) list.append(element("li", hit.name));
+    if (list.childElementCount) dual.append(list);
+    content.append(dual);
+  }
   for (const target of pair.targets) {
     const card = element("section", undefined, "detail-card");
     card.append(element("h3", target.gene + " · " + target.accession));
@@ -76,9 +85,6 @@ function showDetail(pair) {
       item.pathway + " · " + item.anchor + " → " + item.effector : item.pathway;
     const score = item.score === null ? "Score unavailable" : item.score + " / 10";
     safety.append(element("p", [label, score, item.status].filter(Boolean).join(" · "), "muted"));
-  }
-  if (pair.shared_compounds) {
-    safety.append(element("p", pair.shared_compounds + " shared compound hits in the catalog", "muted"));
   }
   content.append(safety);
   $("pair-detail").showModal();

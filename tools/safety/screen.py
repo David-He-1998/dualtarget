@@ -55,6 +55,13 @@ def screen_sl_safety(
     assessments_by_accession = {}
     options = {"phewas": phewas} if phewas is not None else {}
     for pair in pairs:
+        if pair.get("curated_direct_eligible"):
+            result["eligible_pairs"].append({**pair, "safety": {
+                "safety_score": 10, "evidence_status": "sufficient",
+                "basis": "curated_experimental_evidence", "red_flags": [],
+                "exclusion_reason": None,
+            }})
+            continue
         assessments = {}
         flags = []
         # Assess each protein once for this run's disease context.
@@ -136,6 +143,13 @@ def screen_riptac_safety(
     assessments_by_accession = {}
     options = {"phewas": phewas} if phewas is not None else {}
     for orientation in orientations:
+        if orientation.get("curated_direct_eligible"):
+            result["eligible_orientations"].append({
+                **orientation, "anchor_safety_status": "Curated experimental evidence",
+                "safety": {"safety_score": 10, "evidence_status": "sufficient",
+                           "basis": "curated_experimental_evidence", "exclusion_reason": None},
+            })
+            continue
         # Reuse the assessment when an anchor appears with many effectors.
         accession = orientation["anchor_id"]
         if accession not in assessments_by_accession:
