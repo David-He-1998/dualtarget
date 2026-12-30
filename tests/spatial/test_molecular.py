@@ -95,4 +95,6 @@ class MolecularTests(unittest.TestCase):
             self.assertEqual(assessment["riptac_spatial_score"], 0)
             self.assertEqual(riptac, [])
             self.assertEqual(result["pathway_stats"]["SL"]["excluded"], 1)
+            self.assertTrue(any(f"{DATABASE} is missing" in warning
+                                for warning in result["warnings"]))
 

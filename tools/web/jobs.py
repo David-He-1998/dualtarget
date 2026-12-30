@@ -21,6 +21,7 @@ from tools.ranking.scoring import assessment_sort_key, rank_pairs
 from tools.riptac.candidates import rank_riptac_pairs
 from tools.safety.screen import screen_riptac_safety, screen_sl_safety
 from tools.spatial.molecular import assess_shortlisted_sl_pairs, evidence_revision
+from tools.spatial_data_preprocess import DATABASE as SPATIAL_DATABASE
 
 
 ONTOLOGY = "oncotree_2026_11_20"
@@ -129,6 +130,13 @@ def run_screen(request, data_dir, progress, *, cache=None):
             stats[path] = {**pathway_stats[path], "shortlisted": shortlisted,
                            "eligible": passed, "excluded": shortlisted - passed}
     progress("Scoring eligible pairs")
+    if not (data_dir / SPATIAL_DATABASE).is_file():
+        warnings = [
+            *warnings,
+            f"{SPATIAL_DATABASE} is missing. Spatial scoring uses HPA compartment overlap "
+            "when available. Add the index to the data directory and rerun to include "
+            "molecular proximity evidence.",
+        ]
     result = {
         **rank_pairs(report), "cancer": cancer, "warnings": warnings,
         "pathway_stats": stats,
