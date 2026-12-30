@@ -29,7 +29,7 @@ For later sessions, run only the last command for your platform. The launcher op
 
 For an IDE launch, choose the project interpreter, set the working directory to the repository root, and run the module `tools.web.launch_local`. Streamlit's file watcher is disabled to avoid the Linux inotify instance limit. Restart the app after editing its code.
 
-The **MEL demo works immediately** after installing the dependencies. The included data cover part of the live pipeline. To run a new screen, add the remaining provider files and processed tables to the extracted `data/` folder, or open **Data folder** in the sidebar and point to an existing, complete data directory. The app remembers your choice and lists missing files for the selected pathway. The launcher reads local files. Individual searches still contact live evidence sources. [Data setup and preprocessing](docs/preprocess.md)
+The **startup melanoma demo** works immediately after installing the dependencies. It shows a saved cutaneous melanoma (`SKCM`) screen with 20 regular candidates per pathway before safety screening, using the live report's columns, filters, exports, and evidence panels. To run a new screen, add the remaining provider files and processed tables to the extracted `data/` folder, or open **Data folder** in the sidebar and point to an existing, complete data directory. The app remembers your choice and lists missing files for the selected pathway. The launcher reads local files. Individual searches still contact live evidence sources. [Data setup and preprocessing](docs/preprocess.md)
 
 Once the required files are present, use **Run screen** in the sidebar and the **Conjugation review** tab for selected fully covered pairs. The earlier HTML draft is still available via `python -m tools.web.app`.
 
@@ -41,7 +41,7 @@ The screen also reads the optional curated experimental pair table in the active
 
 Go to [dualtarget.streamlit.app](https://dualtarget-davidhe.streamlit.app/) and try it yourself!
 
-The saved MEL demo opens without host datasets. It includes summary counts and 20 example pair identifiers from the saved screen. Datasets are hosted in huggingface. The sidebar lists missing files. Local operators can point `DUALTARGET_DATA_DIR` to an existing data directory.
+The saved melanoma demo opens without host datasets. Datasets are hosted in Hugging Face. The sidebar lists missing files. Local operators can point `DUALTARGET_DATA_DIR` to an existing data directory.
 
 Users can run a bounded screen from the sidebar, then select fully covered pairs on the Conjugation review tab. Only one job runs at a time, and job state is held in memory. A host restart clears live results and may require the host to reload its data bundle.
 

@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 import sqlite3
 
+from tools.spatial.localization import assess_spatial_codistribution, load_localization
 from tools.spatial_data_preprocess import (
     DATABASE, DEFAULT_MODERATE_SIMILARITY, DEFAULT_SHARED_BAITS,
     DEFAULT_STRONG_SIMILARITY, SOURCES, VERSION, bioid_fingerprints,
@@ -256,3 +257,55 @@ class MolecularEvidence:
         if hpa is not None:
             result["hpa_fallback"] = hpa
         return result
+
+
+def assess_shortlisted_sl_pairs(pairs, data_dir):
+    """Annotate eligible SL reports using the same assessor as RIPTAC discovery.
+
+    Parameters
+    ----------
+    pairs : list of dict
+        Eligible shortlisted records from screen_sl_safety().
+    data_dir : path-like
+        Local molecular index and optional HPA localization table.
+
+    Returns
+    -------
+    list of dict
+        Annotated copies in the same order, for example
+        [{"pair_id": "O60885:P10275", "riptac_spatial_score": 7}].
+    """
+    if not pairs:
+        return []
+
+    # Limit the search to the exact shortlisted pairs. An SL shortlist has no
+    # independent anchor and effector pools to combine.
+    endpoints = {
+        pair["pair_id"]: (pair["target_a"], pair["target_b"]) for pair in pairs
+    }
+    explicit_pairs = [
+        (first["uniprot_id"], second["uniprot_id"])
+        for first, second in endpoints.values()
+    ]
+    molecular = MolecularEvidence(data_dir, set(), set(), explicit_pairs)
+
+    # Older SL-only data bundles may not include HPA localization.
+    genes = {
+        (target.get("ensembl_id") or "").partition(".")[0]
+        for key, targets in endpoints.items() if key not in molecular.best
+        for target in targets
+    }
+    try:
+        localization = load_localization(genes, data_dir)
+    except (OSError, ValueError):
+        localization = {}
+
+    assessments = {}
+    for key, (first, second) in endpoints.items():
+        assessed = molecular.score(
+            key, lambda: assess_spatial_codistribution(
+                first, second, data_dir, localization=localization,
+            ),
+        )
+        assessments[key] = molecular.summarize(key, assessed)
+    return [{**pair, **assessments[pair["pair_id"]]} for pair in pairs]

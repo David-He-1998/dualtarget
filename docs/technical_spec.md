@@ -316,7 +316,7 @@ dualtarget/
       cloud_data.py
       jobs.py
       launch_local.py      # Local Streamlit launcher
-      mel_demo.json        # Saved MEL demo
+      mel_demo.json        # Saved SKCM screen using the live report schema
       requirements.txt    # Streamlit dependencies
       streamlit_app.py    # Streamlit deployment setup
   tests/

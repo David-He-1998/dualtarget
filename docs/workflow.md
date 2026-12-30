@@ -41,7 +41,8 @@ flowchart TD
 
     SP --> M["Merge eligible pairs"]
     EP --> M
-    M --> D["Search existing degraders"]
+    M --> M1["Evaluate eligible SL pair spatial evidence"]
+    M1 --> D["Search existing degraders"]
     D --> DC["Record target coverage and dual-degrader evidence"]
     DC --> Q["Score and rank eligible assessments"]
     Q --> Y["Report ranked pairs and safety exclusion counts"]
@@ -92,6 +93,8 @@ Pass the ranked shortlist's `pairs` to `screen_riptac_safety()` before downstrea
 
 ### Merge eligible pairs
 
+Before degrader lookup, the UI annotates safety-eligible shortlisted SL pairs with the same molecular proximity score and HPA fallback used for RIPTAC-like pairs. The score and its evidence appear in the pair report. SL eligibility, shortlisting, and the weighted ranking continue to use their existing criteria.
+
 Group eligible SL pairs and RIPTAC-like orientations by cancer and unordered UniProt pair. Retain each pathway's records and safety assessments.
 
 ### Search existing degraders
@@ -124,18 +127,11 @@ After safety screening and degrader lookup, score each eligible SL assessment an
 Interpolation method: $$ Score = \begin{cases} 5\times\frac{v-low}{mid-low}, & v \leq mid \\  5+5\times\frac{v-mid}{up-mid}, & v>mid \end{cases} $$
 Where v is synergy score, effector gene effects, median TPM, tumor coverage, healthy fold change, or systemic fold change value. Low, mid, up is lower, middle, upper bound of the reference value. For example, low, mid, and up is 0, 10, and 20, respectively when value is median TPM. We take the minimum score from the four criteria of cancer specificity as the final specificity score.
 
-Rank complete assessments first, then provisional assessments. A provisional score uses the weighted mean of the numeric components and records the weight assessed and all incomplete components. The Streamlit report uses the best assessment for the selected pathway and retains the other assessments in pair details. Novelty and conjugation findings are review annotations.
+Rank complete assessments first, then provisional assessments. A provisional score uses the weighted mean of the numeric components and records the weight assessed and all incomplete components. The Streamlit results table and pair export show the pair and spatial scores. The eligible pathway assessments table and assessment export show score status for each assessment. The pair table uses the best assessment for the selected pathway. Novelty and conjugation findings are review annotations.
 
 ## Candidate categories
 
 These categories describe how to interpret the search evidence. The UI reports `both`, `one`, `neither`, or `unknown` coverage, together with any shared-degrader evidence. All safety-eligible assessments enter scoring.
-
-| Category | Description                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------------- |
-| A        | Individual degraders (molecular glues, PROTACs, etc.) for both targets; no established dual degrader identified |
-| B        | Established reference with evidence that the same compound degraded both targets in the same experimental model |
-| C        | Degrader for only one target                                                                                    |
-| D        | No degrader identified for either target                                                                        |
 
 Report unknown coverage explicitly. Retain shared compound hits with separate-model evidence for review. Record prior combination and conjugation studies as research-maturity annotations. Store any evidence from a user-initiated search in its separate report.
 

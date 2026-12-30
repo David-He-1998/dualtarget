@@ -20,7 +20,7 @@ from tools.pipeline import search_candidate_degraders
 from tools.ranking.scoring import assessment_sort_key, rank_pairs
 from tools.riptac.candidates import rank_riptac_pairs
 from tools.safety.screen import screen_riptac_safety, screen_sl_safety
-from tools.spatial.molecular import evidence_revision
+from tools.spatial.molecular import assess_shortlisted_sl_pairs, evidence_revision
 
 
 ONTOLOGY = "oncotree_2026_11_20"
@@ -105,8 +105,11 @@ def run_screen(request, data_dir, progress, *, cache=None):
     progress(f"Screening target safety ({len(sl_batch)} SL, {len(riptac_batch)} RIPTAC-like)")
     sl_results = screen_sl_safety(sl_batch)
     riptac_results = screen_riptac_safety(riptac_batch)
+    eligible_sl = sl_results["eligible_pairs"]
+    if eligible_sl:
+        progress("Assessing spatial proximity for eligible SL pairs")
     eligible = {
-        "SL": sl_results["eligible_pairs"],
+        "SL": assess_shortlisted_sl_pairs(eligible_sl, data_dir),
         "RIPTAC-like": riptac_results["eligible_orientations"],
     }
     if previous:
