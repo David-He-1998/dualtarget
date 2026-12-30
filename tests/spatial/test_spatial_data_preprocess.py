@@ -53,11 +53,11 @@ class PreprocessTests(unittest.TestCase):
         """Join reverse pairs while preserving independent directed records."""
         ar = Endpoint("P10275", "AR")
         brd4 = Endpoint("O60885", "BRD4")
-        forward = evidence_tuple("signor", Observation(
-            "causal_annotation", ar, brd4, "binding", "SIGNOR-001", "1234",
+        forward = evidence_tuple("intact", Observation(
+            "direct_bioid", ar, brd4, "BioID", "EBI-1", "1234",
         ))
-        backward = evidence_tuple("signor", Observation(
-            "causal_annotation", brd4, ar, "binding", "SIGNOR-002", "1234",
+        backward = evidence_tuple("intact", Observation(
+            "direct_bioid", brd4, ar, "BioID", "EBI-2", "1234",
         ))
         self.assertEqual(forward[1], pair_key(ar.accession, brd4.accession))
         self.assertEqual(forward[1], backward[1])
@@ -125,14 +125,15 @@ class PreprocessTests(unittest.TestCase):
         """Distinguish a processing failure from a successfully searched source."""
         def broken_parser(_raw, _identifiers, _coverage, _counts):
             """Yield one observation, then simulate an incompatible source row."""
-            yield Observation("causal_annotation", Endpoint("P10275", "AR"),
-                              Endpoint("O60885", "BRD4"), "binding", "SIGNOR-001")
+            yield Observation("direct_binding", Endpoint("P10275", "AR"),
+                              Endpoint("O60885", "BRD4"), "MI:0969", "EBI-1")
             raise ValueError("invalid row")
 
         with TemporaryDirectory() as temporary, sqlite3.connect(":memory:") as db:
             raw = Path(temporary)
             db.executescript(SCHEMA)
-            (raw / "SIGNOR_human_all.tsv").touch()
-            result = load_source(db, broken_parser, "signor", raw, None, 0.01)
+            (raw / "IntAct_human.zip").touch()
+            (raw / "psi-mi.obo").touch()
+            result = load_source(db, broken_parser, "intact", raw, None, 0.01)
             self.assertEqual(result["status"], "processing_failure")
             self.assertEqual(db.execute("SELECT count(*) FROM evidence").fetchone(), (0,))

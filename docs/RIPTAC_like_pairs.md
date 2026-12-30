@@ -101,7 +101,7 @@ Store TPM-based expression measurements separately from normalized-count-based m
 | ------------------------------------ | ----------------: |
 | Median tumor expression              |         >= 10 TPM |
 | Tumor coverage                       |            >= 50% |
-| Healthy tissue fold change           |              >= 4 |
+| Healthy tissue fold change           |              >= 2 |
 | Systemic fold change                 |              >= 2 |
 | Systemic fold change excluding brain |              >= 2 |
 
@@ -230,7 +230,7 @@ This mock feature row shows selected fields from the cohort DataFrame.
 ##### Matching and evidence rules
 
 - RNA status is `specific`, `not_specific`, or `unknown`. Unknown results retain a null flag with a reason, such as `insufficient_samples`, `incomplete_normal_reference`, or `no_processed_evidence`.
-- Callers can override the minimum tumor median TPM, coverage fraction, fold changes, and sample count. Changing the per-sample TPM cutoff used for coverage requires rerunning expression preprocessing.
+- Live screening uses a 2× matched-healthy fold-change cutoff, including with existing preprocessed tables. Callers can override the minimum tumor median TPM, coverage fraction, fold changes, and sample count. Changing the per-sample TPM cutoff used for coverage requires rerunning expression preprocessing.
 - The cohort API attaches HPA evidence to standard and BBB-dependent candidates. With the default minimum of three assessed tumors in the mapped HPA category, any detection is `supported` and zero detections is `discordant`. Missing or insufficient evidence is `rna_only`. HPA categories can span multiple cancer subtypes. Symbol discrepancies are counted for review. The RNA flag remains independent of the HPA status.
 
 ### 5. Cancer dependency evaluation
@@ -273,30 +273,28 @@ The UI reaches `build_protein_features()` through `rank_riptac_pairs()`. The bui
 
 ### 6. Spatial compatibility and co-expression
 
-#### 6.1. Subcellular localization
+#### 6.1. Molecular proximity and HPA fallback
 
-Use the HPA subcellular localization dataset as the primary source.
+RIPTAC-like discovery searches the local Human Cell Map, IntAct, and XLinkDB
+evidence index for each generated pair. The strongest eligible category
+supplies the spatial score. Repeated records and supporting databases add
+no points. HPA provides the fallback when no molecular category qualifies.
 
-For each protein, retain:
+| Score | Strongest eligible evidence |
+| ---: | --- |
+| 10 | High-confidence baseline XL-MS or baseline cellular FRET/BRET |
+| 8 | Direct BioID/TurboID, or experimental XL-MS with uncertain context or incomplete confidence |
+| 7 | Experimentally demonstrated direct binding |
+| 6 | Yeast two-hybrid or strong shared BioID neighborhood |
+| 5 | Affinity chromatography or experimentally supported physical association |
+| 4 | Moderate shared BioID neighborhood |
+| 1 | Exact or broad HPA compartment overlap through the fallback |
+| 0 | No qualifying molecular evidence or HPA overlap retrieved |
 
-- Annotated subcellular compartments.
-- Localization evidence reliability.
-- GO cellular component identifiers.
-- Relevant cell model information, where available.
+Shared BioID neighborhoods require at least two significant shared baits at BFDR ≤ 0.01. The inverse-frequency-weighted cosine thresholds are 0.70 for moderate support and 0.85 for strong support. These similarities describe shared labeling neighborhoods. Pair-level distance measurements require separate evidence.
 
-Evaluate the compatibility between the annotated compartments of two proteins.
-
-| Spatial score | Interpretation                                      |
-| ------------: | --------------------------------------------------- |
-|             3 | Experimental proximity or co-distribution evidence  |
-|             2 | Exact shared specific compartment                   |
-|             1 | Shared broad or potentially overlapping compartment |
-|             0 | No observed overlap                                 |
-|       Unknown | Insufficient localization evidence                  |
-
-For the MVP, shared compartments are evaluated from HPA annotations. Higher-level experimental proximity evidence is for future development.
-
-Spatial compatibility is a ranking criterion unless an explicit exclusion rule is defined.
+The HPA assessment retains compartments, reliability, and available GO terms. It records exact overlap, broad overlap, no observed overlap, and insufficient annotation separately. A missing molecular index also triggers the fallback and is recorded in the source status. The final score ranks orientations within their biological tier, and a score of 0 leaves the orientation eligible.
+[Offline evidence build](preprocess.md#offline-molecular-evidence-build)
 
 #### 6.2. Cancer cell model co-expression
 
@@ -319,8 +317,11 @@ DepMap model-level co-expression does not establish single-cell co-expression.
 | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `tools/spatial/localization.py` · `load_localization(ensembl_ids, data_dir)`                         | Stable Ensembl IDs and `protein_expression_evidence.parquet`                                                               | Dictionary keyed by Ensembl ID. Each evidence entry includes compartment, main/additional/extracellular role, reliability, GO ID if present, and source. |
 | `tools/spatial/localization.py` · `assess_spatial_codistribution(target_a, target_b, data_dir, ...)` | Two resolved targets and local HPA evidence. A caller can also supply a batch result from `load_localization()`.           | Dictionary with `spatial_score`, `spatial_match`, `shared_compartments`, `broad_compartments`, and both proteins' localization evidence.                 |
+| `tools/spatial/molecular.py` · `MolecularEvidence` | Local SQLite evidence index and candidate UniProt accessions | Final spatial score, strongest evidence category, evidence IDs, source coverage, and HPA fallback assessment when used. |
 | `tools/spatial/coexpression.py` · `assess_coexpression(anchor, effector, cancer, data_dir, ...)`     | Resolved targets in anchor–effector order, cancer, selected model IDs, and model expression and gene-effect Parquet matrices | Dictionary with coverage fractions, counts of models with the required measurements, and IDs of models meeting the cutoffs. |
+#### 6.4. LuTHy reference test
 
+The standalone benchmark evaluates all 228 unique pairs from the  [P. Trepte et al, 2018](https://pubmed.ncbi.nlm.nih.gov/29997244/) three LuTHy supplement workbooks. It recovered molecular evidence for all 31 scorable positives out of 34 extracted. All 31 still had qualifying support after excluding records indexed under the benchmark paper's DOI or PMID. Among the 68 `s004` random-reference controls, none had molecular evidence and 19 had HPA-only support. Although many negative pairs from `s003` and `s005` were retrieved, the double negatives in `s003` and triple negatives in`s005` are **assay non-detections**. Therefore, they are not truly negative paires. The module retrieved molecular evidence for 51 of 68 scorable non-detections. · [Benchmark instructions](preprocess.md#luthy-reference-benchmark)
 
 
 ### 7. RIPTAC-like pair generation
@@ -396,3 +397,4 @@ The command prints a report that can be saved as JSON. Pass its `pairs` list to 
 ### Citation
 1. **Shraim et al. (2025). [ImmunoTar—integrative prioritization of cell surface targets for cancer immunotherapy](https://doi.org/10.1093/bioinformatics/btaf060).** _Bioinformatics_, 41(3), btaf060.
 2. Liu W, Zou H, Guo L, et al. Coordinating oncogenesis and immune evasion: KPNA2, GOLM1, and TK1 as novel CAR T-cell targets in lung adenocarcinoma. Eur J Med Res. 2025 Aug 19;30(1):765. doi: 10.1186/s40001-025-02955-z
+3. Trepte P, Kruse S, Kostova S, et al. LuTHy: a double-readout bioluminescence-based two-hybrid technology for quantitative mapping of protein-protein interactions in mammalian cells. Mol Syst Biol. 2018 Jul 11;14(7):e8071. doi: 10.15252/msb.20178071.

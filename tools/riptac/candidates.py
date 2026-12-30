@@ -16,6 +16,7 @@ from tools.spatial.localization import (
     assess_spatial_codistribution,
     load_localization,
 )
+from tools.spatial.molecular import MolecularEvidence
 from tools.specificity.depmap import dependency_settings
 from tools.specificity.features import build_protein_features
 
@@ -164,8 +165,8 @@ def generate_riptac_pairs(anchors, effectors, cancer_id):
             }
 
 
-def spatially_scored_pairs(anchors, effectors, cancer_id, data_dir, evidence):
-    """Attach spatial scores from a batch of HPA annotations.
+def spatially_scored_pairs(anchors, effectors, cancer_id, data_dir, evidence, molecular=None):
+    """Attach molecular scores with HPA overlap as a fallback.
 
     Parameters
     ----------
@@ -177,6 +178,8 @@ def spatially_scored_pairs(anchors, effectors, cancer_id, data_dir, evidence):
         Output directory passed to assess_spatial_codistribution().
     evidence : dict
         Batch result from load_localization().
+    molecular : MolecularEvidence or None
+        Local evidence index for the candidate pools.
 
     Yields
     ------
@@ -186,10 +189,42 @@ def spatially_scored_pairs(anchors, effectors, cancer_id, data_dir, evidence):
         "spatial": {"spatial_score": 2}}.
     """
     for pair in generate_riptac_pairs(anchors, effectors, cancer_id):
-        pair["spatial"] = assess_spatial_codistribution(
-            pair["anchor"], pair["effector"], data_dir, localization=evidence,
-        )
+        def assess_hpa():
+            """Assess HPA for the current orientation when molecular evidence is missing."""
+            return assess_spatial_codistribution(
+                pair["anchor"], pair["effector"], data_dir, localization=evidence,
+            )
+
+        if molecular is None:
+            pair["spatial"] = assess_hpa()
+        else:
+            attach_spatial_score(pair, molecular, assess_hpa)
         yield pair
+
+
+def attach_spatial_score(pair, molecular, assess_hpa):
+    """Set the numerical spatial ranking key and retain the fallback assessment.
+
+    Parameters
+    ----------
+    pair : dict
+        Orientation from generate_riptac_pairs() or curated_orientations().
+    molecular : MolecularEvidence
+        Candidate evidence index for this cohort.
+    assess_hpa : callable
+        Fallback returning an assessment from assess_spatial_codistribution().
+
+    Examples
+    --------
+    The updated pair contains {"riptac_spatial_score": 7}.
+    """
+    assessed = molecular.score(pair["pair_id"], assess_hpa)
+    pair["riptac_spatial_score"] = assessed[0]
+    pair["_spatial_assessment"] = assessed
+    pair["spatial"] = assessed[1] or {
+        "spatial_score": None,
+        "spatial_match": "molecular_evidence",
+    }
 
 
 def curated_orientations(pairs, features, cancer_id, data_dir):
@@ -270,7 +305,8 @@ def curated_orientations(pairs, features, cancer_id, data_dir):
 
 def rank_riptac_pairs(cancer, data_dir, *, limit=20,
                       specificity_thresholds=None, dependency_thresholds=None,
-                      anchor_tpm=10.0, effector_tpm=10.0, progress=None, curated_pairs=()):
+                      anchor_tpm=10.0, effector_tpm=10.0, progress=None, curated_pairs=(),
+                      spatial_settings=None):
     """Screen one cancer and return the highest-ranked orientations.
 
     Parameters
@@ -289,6 +325,8 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
         Receives occasional progress messages during ranking.
     curated_pairs : iterable of dict, optional
         Resolved curated observations grouped by merge_synergy().
+    spatial_settings : SpatialSettings or None
+        Optional molecular score and threshold settings.
 
     Returns
     -------
@@ -337,11 +375,24 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
 
     if progress:
         progress(f"Ranking {count:,} RIPTAC-like orientations")
-    evidence = load_localization(targets, data_dir)
+    curated_targets = {pair[role]["ensembl_id"] for pair in curated.values()
+                       for role in ("anchor", "effector")}
+    evidence = load_localization(targets.keys() | curated_targets, data_dir)
+    molecular = MolecularEvidence(
+        data_dir, anchor_ids, effector_ids,
+        [(pair["anchor_id"], pair["effector_id"]) for pair in curated.values()],
+        spatial_settings,
+    )
+    for pair in curated.values():
+        attach_spatial_score(
+            pair, molecular, lambda: assess_spatial_codistribution(
+                pair["anchor"], pair["effector"], data_dir, localization=evidence,
+            ),
+        )
     def regular_orientations():
         """Yield ranked candidates once per orientation, with curated evidence if present."""
         yield from regular_curated
-        for pair in spatially_scored_pairs(anchors, effectors, code, data_dir, evidence):
+        for pair in spatially_scored_pairs(anchors, effectors, code, data_dir, evidence, molecular):
             if pair["orientation_id"] not in curated:
                 yield pair
 
@@ -360,6 +411,7 @@ def rank_riptac_pairs(cancer, data_dir, *, limit=20,
         data_dir, dependency_thresholds
     )["gene_effect"]
     for number, pair in enumerate(guaranteed + shortlist, 1):
+        pair.update(molecular.summarize(pair["pair_id"], pair.pop("_spatial_assessment")))
         if progress:
             progress(f"Checking RIPTAC-like model evidence ({number:,}/{len(shortlist):,})")
         pair["coexpression"] = assess_coexpression(

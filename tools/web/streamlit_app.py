@@ -41,6 +41,7 @@ REQUIRED = {
 ALLOWED = REQUIRED["both"] | {
     "raw/MG_activity.txt", "raw/PROTAC_activity.txt", "raw/Lysosome-based_TPD_activity.txt",
     "curated_experimental_pairs.csv",
+    "spatial_evidence.sqlite",
 }
 COVERAGE = {"both": "Both targets", "one": "One target", "neither": "Neither", "unknown": "Unknown"}
 NUMERIC_RESULT_COLUMNS = (
@@ -509,6 +510,12 @@ def show_pair_evidence(assessment, query_cancer):
     None
         Example display: "Median effector gene effect −0.85 · Dependency coverage 63%".
     """
+    spatial = assessment.get("riptac_spatial_score")
+    if spatial is not None:
+        method = assessment.get("best_proximity_evidence")
+        label = method.replace("_", " ") if method else "no eligible spatial evidence"
+        st.caption(f"Spatial compatibility · {spatial}/10 · {label}")
+
     # Show original observations and units rather than normalized components.
     interactions = assessment.get("interactions", ())
     if interactions:

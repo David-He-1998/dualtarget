@@ -107,6 +107,8 @@ def summarize_pair(pair, compounds, lookups=None):
                 "safety_basis": safety.get("basis"),
                 "median_gene_effect": effector.get("median_gene_effect"),
                 "dependency_coverage": effector.get("dependency_coverage"),
+                "riptac_spatial_score": entry.get("riptac_spatial_score"),
+                "best_proximity_evidence": entry.get("best_proximity_evidence"),
             })
 
     # Keep the browser summary bounded to the first five matched compounds.

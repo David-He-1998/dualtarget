@@ -153,7 +153,7 @@ python -m tools.spatial_data_preprocess
 ```
 
 Place the three `Human_cell_map_*.txt` exports, `xlinkdb-output.txt`,
-`IntAct_human.zip`, `psi-mi.obo`, and `SIGNOR_human_all.tsv` in `data/raw/`.
+`IntAct_human.zip`, and `psi-mi.obo` in `data/raw/`.
 Keep the ontology snapshot with the raw input files. The preprocessor reads the
 IntAct member `human.txt` sequentially from the ZIP. It resolves experimental
 method families from the PSI-MI hierarchy and records the ontology checksum and
@@ -175,41 +175,22 @@ for review. [Human Cell Map](https://cell-map.org/explore/reports/) · [XLinkDB 
 `spatial_preprocessing_audit.json` records per-source coverage, duplicates,
 identifier issues, and failures. The curated coverage check counts distinct pairs,
 reports additional proximity evidence among pairs with specific or broad HPA
-overlap, and includes AR–BRD4 independently of the anchor rules. SIGNOR causal
-annotations in this report represent records retrieved for review. Bartolec S01
+overlap, and includes AR–BRD4 independently of the anchor rules. Bartolec S01
 and the XL-MS overlap comparison are deferred for this build.
 
-### Planned PRAD comparison
+The runtime searches molecular evidence first and applies the
+HPA baseline when no eligible molecular proximity evidence is retrieved.
+Include `spatial_evidence.sqlite` in the Streamlit data bundle to enable it.
+The preprocessing command above builds the local index and coverage audit.
 
-Run both routes with the same resolved PRAD cohort, input snapshots, anchor and
-effector thresholds, co-expression settings, shortlist limit, and curated-pair
-handling. Start with the pre-safety discovery stage so that downstream lookups
-do not affect the comparison. Preserve both directed orientations when eligible
-and use the unordered UniProt pair ID for evidence lookup.
+### LuTHy reference benchmark
 
-1. **Original route.** Generate and rank PRAD candidates using the current
-   RIPTAC-like method. Log the original HPA result for every orientation before
-   shortlisting. Record exact overlap, broad overlap, no observed overlap, and
-   insufficient annotation separately. Capture the HPA annotation before any
-   curated-reference override so the same labels can be compared across runs.
-2. **Molecular-evidence route.** Regenerate the same PRAD orientations and use
-   the local Human Cell Map, XLinkDB, IntAct, and SIGNOR evidence for the spatial
-   ranking component. HPA contributes no eligibility decision, score, baseline
-   point, or tie-breaker in this route. Join experimental records by pair ID and
-   compute shared BioID similarity for generated pairs with two available prey
-   fingerprints. Use the strongest eligible proximity score and apply the
-   functional coupling penalty once. Pairs without eligible proximity evidence
-   receive a spatial score of 0 and stay eligible. Log HPA as an annotation
-   using the same categories as in the original route. Record missing coverage,
-   no evidence retrieved, and source failures separately.
-3. **Compare the routes.** Join results by orientation ID and report unique pair
-   and orientation counts, HPA status counts, shortlist overlap, rank changes,
-   and run time. For pairs that enter the molecular shortlist, show their HPA
-   status, strongest molecular evidence, and coupling penalty. Report the
-   regular shortlist separately from reserved curated placements. Also report
-   AR–BRD4 independently of anchor eligibility, with its original HPA result
-   and molecular evidence. Use this pair as a reference check and report the
-   curated SL coverage separately from the PRAD route comparison.
+Place `MSB-14-e8071-s003.xlsx`, `MSB-14-e8071-s004.xlsx`, and `MSB-14-e8071-s005.xlsx` in `data/raw/` and run from the project root.
 
-The molecular-evidence route requires the runtime scoring implementation. The
-preprocessing command above builds the local evidence index and coverage audit.
+```sh
+python -m tests.spatial.evaluate_msb_reference
+```
+
+Use complete records when assigning benchmark labels. For `s003`, positive rowsrequire both direction results to be positive and all columns before L to be populated. Negative rows in `s003` and `s004` require both directions to be negative and all columns through the direction B result to be populated. In`s005`, LuTHy, BRET, and LuC must agree, and all columns before L must be populated. The benchmark scores the complete candidate list, including rows that receive no reference label. It merges reversed pairs and aliases using UniProt IDs when both endpoints resolve.
+
+The CSVs use the label `negative` for all three workbooks and retain the source sheet and row. Interpret `s003` and `s005` negatives as assay non-detections and `s004` negatives as random-reference controls. Ambiguous mappings and same-accession pairs remain visible with their assessment status. A second molecular hit field excludes records indexed under the LuTHy study's DOI or PMID. The command writes [reference pairs](../data/msb_e8071_reference_pairs.csv), [pair-level results](../data/msb_e8071_proximity_results.csv), and a [summary](../data/msb_e8071_proximity_summary.json) in `data/`.

@@ -62,6 +62,19 @@ The release includes the CRISPR workbook, OncoTree and HGNC snapshots, and Human
 | AZ PheWAS                              | Use azphewas-com-470k-phewas-quantitative and azphewas-com-470k-phewas-binary from AstraZeneca [CGR portal](https://az.app.box.com/v/azphewas-com/folder/233621623132) for building SQLite index. Data released by AstraZeneca UK Ltd under [AZ PheWAS agreement](https://public.cgr.astrazeneca.com/BULK-DOWNLOAD/V01/LICENSE.html)license.<br>Zou _et al_. Copy number variants contribute to a spectrum of human phenotypes in 470,727 UK Biobank genomes.                                                                                                                                                                                                                                                                                                                                                                                        |
 | Degrader catalogs                      | Obtain degrader list from [MolGlueDB](https://www.molgluedb.com/download) and [TPDdb](https://tpddb.idrblab.net/download)<br>MolGlueDB: Wang, X., Zhuang, Z., Zhang, C., et al Nucleic Acids Research 2025, doi: 10.1093/nar/gkaf811                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
+### Spatial evidence and benchmark
+
+| Source | Use and citation |
+| --- | --- |
+| Human Cell Map | Directed BioID and shared labeling neighborhoods from local exports. [Human Cell Map downloads](https://cell-map.org/explore/reports/) · [Go et al., *Nature* (2021)](https://doi.org/10.1038/s41586-021-03592-2) |
+| IntAct | Experimental protein interaction evidence from the local human export. Preserve the underlying publication and interaction IDs. [IntAct downloads](https://www.ebi.ac.uk/intact/downloads) · [del Toro et al., *Nucleic Acids Research* (2022)](https://doi.org/10.1093/nar/gkab1006) |
+| XLinkDB 6.0 | Experimental interprotein cross-links from a local export. Cite the contributing cross-link dataset when identifiable. [XLinkDB 6.0](https://xlinkdb.gs.washington.edu/) · [XLinkDB site-confidence publication](https://doi.org/10.1021/acs.jproteome.5c01264) |
+| PSI-MI controlled vocabulary | Method and interaction-type classification for IntAct preprocessing. [HUPO-PSI ontology](https://github.com/HUPO-PSI/psi-mi-CV) |
+| LuTHy supplementary reference sets | Standalone benchmark of molecular retrieval and HPA fallback. [Trepte et al., *Molecular Systems Biology* (2018)](https://doi.org/10.15252/msb.20178071) · [Benchmark results and interpretation](docs/RIPTAC_like_pairs.md#64-luthy-reference-test) |
+
+The Human Protein Atlas localization export supplies HPA compartment overlap
+when the molecular search retrieves no qualifying evidence. [Offline spatial preprocessing](docs/preprocess.md#offline-molecular-evidence-build)
+
 ### Live sources
 
 - For pair and target evidence, cite [SynLethDB](https://github.com/JieZheng-ShanghaiTech/SynLethDB), [UniProt](https://www.uniprot.org/help/license), and [Open Targets](https://platform-docs.opentargets.org/licence) when used. Keep the original source references returned by each service.

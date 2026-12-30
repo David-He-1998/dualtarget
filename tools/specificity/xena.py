@@ -19,6 +19,7 @@ SAMPLE_COUNTS = (
     "tumor_sample_count", "tumor_sample_count_deseq2",
     "healthy_normal_sample_count_deseq2",
 )
+HEALTHY_FOLD = 2.0
 SYSTEMIC_FOLD_EXCL_BRAIN = 2.0
 BRAIN_TISSUES = frozenset({
     "Brain - Amygdala",
@@ -178,7 +179,7 @@ def classify_bbb_candidates(frame, criteria, cohort_map, excluded_tissues):
 
 
 def load_specificity(cancer_id, data_dir, *, thresholds=None, ensembl_id=None):
-    """Load one cancer's Xena metrics and apply the recorded or supplied criteria.
+    """Load one cancer's Xena metrics and apply runtime specificity criteria.
 
     Parameters
     ----------
@@ -205,6 +206,8 @@ def load_specificity(cancer_id, data_dir, *, thresholds=None, ensembl_id=None):
     cohort_map = json.loads(
         (directory / "cancer_cohort_mapping.json").read_text())
     criteria = audit["thresholds"].copy()
+    # Apply the current cutoff to stored measurements from earlier builds.
+    criteria["healthy_fold"] = HEALTHY_FOLD
     overrides = thresholds or {}
     unknown = overrides.keys() - {
         *METRICS.values(), "min_samples", "systemic_fold_excl_brain",

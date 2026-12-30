@@ -39,7 +39,7 @@ These options apply to `--stage expression` and the expression portion of `--sta
 | `--coverage-tpm FLOAT` | `10.0` | Minimum TPM for an individual tumor sample to count toward expression coverage. Changing it recalculates coverage from the Xena matrix. |
 | `--median-tpm FLOAT` | `10.0` | Minimum median tumor TPM for RNA specificity. |
 | `--min-coverage FLOAT` | `0.5` | Minimum fraction of measured tumor samples meeting the per-sample TPM cutoff. Accepts values from 0 to 1. |
-| `--healthy-fold FLOAT` | `4.0` | Minimum tumor-to-matched-healthy fold change. |
+| `--healthy-fold FLOAT` | `2.0` | Minimum tumor-to-matched-healthy fold change for preprocessing flags. |
 | `--systemic-fold FLOAT` | `2.0` | Minimum tumor fold change relative to the highest-expressing GTEx tissue for that gene. |
 | `--systemic-fold-excl-brain FLOAT` | `2.0` | Minimum alternate systemic fold change for the blood–brain barrier (BBB) review group. See the [tissue and eligibility rules](RIPTAC_like_pairs.md#44-specificity-classification). |
 | `--exclude-spinal-cord` | Off | Also omits the GTEx spinal cord group from the brain-excluded reference. The full systemic comparison still includes it. |

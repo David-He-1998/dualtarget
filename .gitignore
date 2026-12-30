@@ -8,6 +8,8 @@
 /data/input_inventory.json
 /data/cancer_cohort_mapping.json
 /data/gene_crosswalk*.jsonl
+/tools/literature/positive_pairs.py
+/tests/literature/test_positive_pairs.py
 .codex
 .spyproject
 *__pycache__

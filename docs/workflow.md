@@ -3,7 +3,7 @@
 ## Objective
 
 Develop a functional computational demo within 20 days for researchers in research institutes and small biotechnology companies. Given a cancer type, identify target protein pairs (synthetic lethality or Regulated induced proximity targeting chimeras (RIPTAC)-like pairs) with acceptable preliminary target safety and existing individual molecular glues or proteolysis-targeting chimera (PROTACs) that could serve as starting materials for future conjugation research. Established dual-target compounds are reported for context, not prioritized as new opportunities. No novel glue design, synthesis or mandatory molecular docking is included.
-Future development may include spatial proximity, whole genome scan for synthetic lethality...
+Future development may include a whole-genome scan for synthetic lethality.
 
 ## Workflow
 
@@ -56,7 +56,7 @@ After resolving the cancer, read the [curated experimental pair table](../data/c
 
 The automated positive-pair search is available as a standalone tool. Screening reads the curated CSV directly. [Standalone search](literature_search.md#standalone-positive-pair-search)
 
-Send confirmed RIPTACs (`Y`) to the RIPTAC-like pathway and other pairs (`N`) to either selected pathway. In vitro SL observations use standard safety and rank at tier 1 with matched experimental DepMap evidence or tier 2 without it. Confirmed in vitro RIPTACs receive maximum spatial compatibility and a reserved shortlist place. They still require anchor safety clearance. They reach tier 1 if both targets pass specificity and dependency and stay at tier 2 if either check fails or is unavailable. Other curated pairs entering the RIPTAC-like pathway follow its usual role, spatial, and safety assessments. [RIPTAC-like biological tiers](RIPTAC_like_pairs.md#72-biological-tier-classification)
+Send confirmed RIPTACs (`Y`) to the RIPTAC-like pathway and other pairs (`N`) to either selected pathway. In vitro SL observations use standard safety and rank at tier 1 with matched experimental DepMap evidence or tier 2 without it. Confirmed in vitro RIPTACs receive a reserved shortlist place and use the same spatial evidence assessment as regular candidates. They still require anchor safety clearance. They reach tier 1 if both targets pass specificity and dependency and stay at tier 2 if either check fails or is unavailable. Other curated pairs entering the RIPTAC-like pathway follow its usual role, spatial, and safety assessments. [RIPTAC-like biological tiers](RIPTAC_like_pairs.md#72-biological-tier-classification)
 
 SL records and confirmed RIPTAC orientations with in vivo or higher evidence enter the eligible pool outside the computational limit. The ranking assigns full effect, evidence, and safety scores based on that evidence. Specificity and degrader suitability are still evaluated.
 
@@ -70,7 +70,7 @@ The implemented pathway takes an OncoTree cancer code and ranks candidate pairs 
 
 1. **Select the pools.** Xena supplies tumor and normal RNA expression. DepMap supplies gene dependency measurements. The Human Protein Atlas adds protein staining evidence for context. A separate blood–brain barrier (BBB) review flag marks genes that pass the alternate comparison after specified brain tissues are excluded.
 2. **Generate directed pairs.** Each pair contains two distinct proteins. An **orientation** assigns one protein as anchor and the other as effector. When both proteins qualify for both roles, the module considers both directions.
-3. **Rank the orientations.** Biological tiers reflect which roles each protein can support. HPA annotations show whether the proteins have an annotated cell compartment in common. DepMap co-expression measures how often both genes meet their RNA cutoffs in the same models. The joint measure also checks effector dependency in those models.
+3. **Rank the orientations.** Biological tiers reflect which roles each protein can support. Search local molecular proximity evidence first and use HPA overlap as a fallback. DepMap co-expression measures how often both genes meet their RNA cutoffs in the same models. The joint measure also checks effector dependency in those models.
 
 Run `python -m tools.riptac.candidates LUAD --limit 10` to produce a ranked JSON shortlist for review. The standalone command ends at the shortlist and records anchor safety as `not_run`. The web runner passes the shortlist to anchor safety screening. [RIPTAC-like module details](RIPTAC_like_pairs.md) · [Command-line options](cli.md#riptac-like-pair-generation)
 

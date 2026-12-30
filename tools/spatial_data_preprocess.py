@@ -47,10 +47,6 @@ SOURCES = {
         None, "https://www.ebi.ac.uk/intact/downloads",
         ("IntAct_human.zip", "psi-mi.obo"),
     ),
-    "signor": (
-        None, "https://signor.uniroma2.it/downloads.php",
-        ("SIGNOR_human_all.tsv",),
-    ),
 }
 
 SCHEMA = """
@@ -553,7 +549,7 @@ def intact(raw, identifiers, coverage, counters):
                 )
                 context = " ".join((host, annotations, parameters))
                 kind, causal = intact_categories(method, interaction, context, families)
-                if kind is None and not causal:
+                if kind is None:
                     continue
                 # The indexed columns already retain method, citations and IDs.
                 # Skip participant feature and cross-reference lists that are
@@ -570,48 +566,10 @@ def intact(raw, identifiers, coverage, counters):
                 )
                 identity = (original_id, direction, interaction, confidence, host,
                             annotations, parameters)
-                yield Observation(kind or "causal_annotation", first, second,
+                yield Observation(kind, first, second,
                                   "|".join(sorted(set(MI.findall(method)))), original_id,
                                   publication, "induced" if kind == "intact_induced" else None,
                                   details, identity)
-
-
-def signor(raw, identifiers, coverage, counters):
-    """Read directed human protein-protein causal annotations from SIGNOR.
-
-    Yields
-    ------
-    Observation
-        Example: Observation("causal_annotation", Endpoint("P10275", "P10275"),
-        Endpoint("O60885", "O60885"), "binding", "SIGNOR-123").
-    """
-    source = "signor"
-    fields = ("IDA", "IDB", "TYPEA", "TYPEB", "EFFECT", "MECHANISM", "DIRECT",
-              "PMID", "SIGNOR_ID", "TAX_ID", "CELL_DATA", "TISSUE_DATA")
-    with tsv(raw / SOURCES[source][2][0], (*fields, "DATABASEA", "DATABASEB")) as rows:
-        for row in rows:
-            counters["input_rows"] += 1
-            if (row["TYPEA"], row["TYPEB"]) != ("protein", "protein"):
-                continue
-            # SIGNOR's human entity export includes studies in other species.
-            # Retain the experimental taxon so downstream comparisons can gate it.
-            first, second = [
-                identifiers.resolve(source, row[f"ID{side}"],
-                                    declared=(row[f"ID{side}"],)
-                                    if row[f"DATABASE{side}"].upper() == "UNIPROT" else ())
-                for side in "AB"
-            ]
-            coverage.update(endpoint.accession for endpoint in (first, second) if endpoint)
-            if not first or not second or first.accession == second.accession:
-                continue
-            details = keep_fields(row, (*fields, "DATABASEA", "DATABASEB", "ENTITYA",
-                                        "ENTITYB", "RESIDUE", "SEQUENCE", "SCORE", "NOTES",
-                                        "SENTENCE", "MODULATOR_COMPLEX", "TARGET_COMPLEX"))
-            yield Observation("causal_annotation", first, second, row["MECHANISM"] or "",
-                              row["SIGNOR_ID"], row["PMID"], details=details,
-                              identity=(row["SIGNOR_ID"], first.original, second.original,
-                                        row["EFFECT"], row["DIRECT"], row["TAX_ID"],
-                                        row["CELL_DATA"], row["TISSUE_DATA"]))
 
 
 def evidence_tuple(source, record):
@@ -813,8 +771,6 @@ def curated_coverage(db, directory, *, min_shared, moderate, strong):
         ))
         if in_curated and compatible and additional:
             counts["additional_proximity_pairs"] += 1
-        if in_curated and compatible and "causal_annotation" in source_kinds:
-            counts["pairs_with_causal_annotations"] += 1
         if is_reference:
             reference = {
                 "pair_id": key, "hpa_match": hpa["spatial_match"],
@@ -834,7 +790,6 @@ def curated_coverage(db, directory, *, min_shared, moderate, strong):
         "unresolved_identifiers": [result for result in targets.values() if not result["found"]],
         "hpa_compatible_pairs": total, "additional_proximity_pairs": extra,
         "additional_proximity_percent": 100 * extra / total if total else None,
-        "pairs_with_causal_annotations": counts["pairs_with_causal_annotations"],
         "strong_shared_bioid_pairs": counts["shared_bioid_strong"],
         "moderate_shared_bioid_pairs": counts["shared_bioid_moderate"],
         "ar_brd4": reference,
@@ -867,8 +822,7 @@ def preprocess(raw, directory, *, bfdr=DEFAULT_BFDR, min_shared=DEFAULT_SHARED_B
     if not 0 <= bfdr <= 1 or not 0 <= moderate <= strong <= 1 or min_shared < 1:
         raise ValueError("Use BFDR and ordered similarities in [0, 1] and a positive bait count")
     identifiers = HumanIdentifiers(directory / CROSSWALK, raw / "hgnc_complete_set.tsv")
-    parsers = {"human_cell_map": cell_map, "xlinkdb": xlinkdb,
-               "intact": intact, "signor": signor}
+    parsers = {"human_cell_map": cell_map, "xlinkdb": xlinkdb, "intact": intact}
     report = {
         "schema_version": VERSION, "bioid_bfdr": bfdr, "minimum_shared_baits": min_shared,
         "moderate_similarity": moderate, "strong_similarity": strong,

@@ -20,6 +20,7 @@ from tools.pipeline import search_candidate_degraders
 from tools.ranking.scoring import assessment_sort_key, rank_pairs
 from tools.riptac.candidates import rank_riptac_pairs
 from tools.safety.screen import screen_riptac_safety, screen_sl_safety
+from tools.spatial.molecular import evidence_revision
 
 
 ONTOLOGY = "oncotree_2026_11_20"
@@ -341,7 +342,7 @@ class Jobs:
                     curated_revision = None
                 screen_key = (
                     " ".join(request["cancer"].casefold().split()), request["pathway"],
-                    curated_revision,
+                    curated_revision, evidence_revision(self.data_dir),
                 )
                 latest = next(
                     (row for row in reversed(self.records.values())

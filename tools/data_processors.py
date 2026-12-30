@@ -20,6 +20,7 @@ from tools.cancer_resolution.cancer import resolve_cancer
 from tools.cancer_resolution.depmap import find_cell_models
 from tools.specificity.xena import (
     BRAIN_TISSUES,
+    HEALTHY_FOLD,
     SPINAL_CORD,
     SYSTEMIC_FOLD_EXCL_BRAIN,
     classify_bbb_candidates,
@@ -1563,7 +1564,7 @@ def main():
     parser.add_argument("--coverage-tpm", type=float, default=10.0)
     parser.add_argument("--median-tpm", type=float, default=10.0)
     parser.add_argument("--min-coverage", type=float, default=0.5)
-    parser.add_argument("--healthy-fold", type=float, default=4.0)
+    parser.add_argument("--healthy-fold", type=float, default=HEALTHY_FOLD)
     parser.add_argument("--systemic-fold", type=float, default=2.0)
     parser.add_argument("--systemic-fold-excl-brain", type=float,
                         default=SYSTEMIC_FOLD_EXCL_BRAIN)
