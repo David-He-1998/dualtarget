@@ -41,11 +41,12 @@ REQUIRED = {
 ALLOWED = REQUIRED["both"] | {
     "raw/MG_activity.txt", "raw/PROTAC_activity.txt", "raw/Lysosome-based_TPD_activity.txt",
     "curated_experimental_pairs.csv",
+    "spatial_evidence.sqlite",
 }
 COVERAGE = {"both": "Both targets", "one": "One target", "neither": "Neither", "unknown": "Unknown"}
 NUMERIC_RESULT_COLUMNS = (
-    "Pair score", "Effect strength", "Safety", "Specificity",
-    "Compound suitability", "SL shortlist rank", "RIPTAC-like shortlist rank",
+    "Pair score", "Spatial score", "Effect strength", "Safety", "Specificity",
+    "Compound suitability",
 )
 
 
@@ -65,7 +66,7 @@ def workspace(data_dir, url, checksum, _token):
 
 @st.cache_data(show_spinner=False)
 def demo_report():
-    """Read the compact MEL demo. Example: {"eligible_count": 11604, "pairs": [...]}."""
+    """Read the saved melanoma report, for example {"cancer_id": "SKCM", "pairs": [...]}."""
     return json.loads((APP_DIR / "mel_demo.json").read_text(encoding="utf-8"))
 
 
@@ -256,7 +257,7 @@ def render_pairs(report, demo):
     pairs = report["pairs"]
     st.subheader(report["cancer"])
     if demo:
-        st.caption(f"Saved MEL screen · {len(pairs)} example pairs shown below")
+        st.caption("Saved melanoma screen")
     columns = st.columns(3)
     columns[0].metric("Unique eligible pairs", f'{report.get("eligible_count", len(pairs)):,}')
     covered = report.get("fully_covered_count", sum(pair["coverage"] == "both" for pair in pairs))
@@ -293,32 +294,31 @@ def render_pairs(report, demo):
             f"{len(pairs):,} unique pairs. A pair can have both anchor–effector "
             "orientations or results from both pathways."
         )
-    if not demo:
-        with st.expander("How pairs are ranked"):
-            st.markdown(
-                "- **Effect strength (30%)** uses genetic interaction (GI) for SL "
-                "and effector dependency for RIPTAC-like.\n"
-                "- **Safety (20%)** uses the lower target safety score for SL "
-                "and the anchor safety score for RIPTAC-like.\n"
-                "- **Specificity (20%)** uses tumor RNA abundance, coverage, and "
-                "tumor-to-normal fold changes for both SL targets or the RIPTAC-like anchor.\n"
-                "- **Compound suitability (15%)** uses degrader matches, target-specific "
-                "assay evidence, and known structures.\n"
-                "- **Evidence tier (15%)** uses the pathway’s cancer-context or biological tier.\n"
-                "- **Score status** is Complete when all evidence is available, Provisional "
-                "when a score uses incomplete evidence, and Unavailable when nothing can be scored. "
-                "Complete assessments rank first.\n"
-                "- **SL shortlist rank** and **RIPTAC-like shortlist rank** are the original "
-                "positions before safety screening. For a pair with two orientations, "
-                "the RIPTAC-like column shows the better shortlist position."
-            )
+    with st.expander("How pairs are ranked"):
+        st.markdown(
+            "- **Effect strength (30%)** uses genetic interaction (GI) for SL "
+            "and effector dependency for RIPTAC-like.\n"
+            "- **Safety (20%)** uses the lower target safety score for SL "
+            "and the anchor safety score for RIPTAC-like.\n"
+            "- **Specificity (20%)** uses tumor RNA abundance, coverage, and "
+            "tumor-to-normal fold changes for both SL targets or the RIPTAC-like anchor.\n"
+            "- **Compound suitability (15%)** uses degrader matches, target-specific "
+            "assay evidence, and known structures.\n"
+            "- **Evidence tier (15%)** uses the pathway’s cancer-context or biological tier.\n"
+            "- **Spatial score** reports molecular proximity or HPA fallback on a 0–10 scale. "
+            "For SL it is an evidence annotation.\n"
+            "- **Score status** in the pathway assessments is Complete when all evidence is available, Provisional "
+            "when a score uses incomplete evidence, and Unavailable when nothing can be scored. "
+            "Complete assessments rank first.\n"
+            "- **SL shortlist rank** and **RIPTAC-like shortlist rank** in the pathway "
+            "assessments show each assessment's original position before safety screening."
+        )
 
     filter_key = "demo" if demo else st.session_state.get("active_screen_id", "live")
     filters = st.expander("Filter result columns")
     with filters:
-        widths = [1.1, 1, 1, 1.5, 1.1] + ([] if demo else [1.1])
-        pathway_filter, first, second, pair_filter, coverage_filter, *status_filter = (
-            st.columns(widths, gap="small")
+        pathway_filter, first, second, pair_filter, coverage_filter = (
+            st.columns([1.1, 1, 1, 1.5, 1.1], gap="small")
         )
         selected_pathway = pathway_filter.selectbox(
             "Pathway", ["All", "SL", "RIPTAC-like", "Both pathways"],
@@ -339,12 +339,6 @@ def render_pairs(report, demo):
             "Coverage", list(COVERAGE.values()),
             key=f"{filter_key}:filter:Coverage", placeholder="All",
         )
-        selected_status = (
-            status_filter[0].multiselect(
-                "Score status", ["Complete", "Provisional", "Unavailable"],
-                key=f"{filter_key}:filter:Score status", placeholder="All",
-            ) if status_filter else []
-        )
     assessment_pathway = "All" if selected_pathway == "Both pathways" else selected_pathway
     matching_pairs = [
         pair for pair in pairs
@@ -358,51 +352,47 @@ def render_pairs(report, demo):
             or (assessment_pathway != "All" and pair["pathway"] in (assessment_pathway, "both"))
         )
     ]
-    rankings = {}
-    if not demo:
-        rankings = {
-            pair["pair_id"]: min(
-                (item["ranking"] for item in pair["assessments"]
-                 if item.get("ranking")
-                 and (assessment_pathway == "All" or item["pathway"] == assessment_pathway)),
-                key=assessment_sort_key, default=None,
-            )
-            for pair in matching_pairs
-        }
-        if any(rankings.values()):
-            matching_pairs.sort(key=lambda pair: (
-                *assessment_sort_key(rankings[pair["pair_id"]]),
-                pair["cancer_id"], pair["pair_id"],
-            ))
-        elif assessment_pathway != "All":
-            matching_pairs.sort(
-                key=lambda pair: pathway_rank(pair, assessment_pathway) or float("inf")
-            )
+    rankings = {
+        pair["pair_id"]: min(
+            (item["ranking"] for item in pair["assessments"]
+             if item.get("ranking")
+             and (assessment_pathway == "All" or item["pathway"] == assessment_pathway)),
+            key=assessment_sort_key, default=None,
+        )
+        for pair in matching_pairs
+    }
+    if any(rankings.values()):
+        matching_pairs.sort(key=lambda pair: (
+            *assessment_sort_key(rankings[pair["pair_id"]]),
+            pair["cancer_id"], pair["pair_id"],
+        ))
+    elif assessment_pathway != "All":
+        matching_pairs.sort(
+            key=lambda pair: pathway_rank(pair, assessment_pathway) or float("inf")
+        )
     matches = {pair["pair_id"]: pair for pair in matching_pairs}
     table = pd.DataFrame([
         {
             "Target A": pair["targets"][0]["gene"], "Target B": pair["targets"][1]["gene"],
             "Pair ID": pair["pair_id"], "Pathway": pair["pathway"],
             "Coverage": COVERAGE.get(pair["coverage"], "Unknown"),
-            **({} if demo else {
-                **ranking_columns(rankings[pair["pair_id"]]),
-                "SL shortlist rank": pathway_rank(pair, "SL"),
-                "RIPTAC-like shortlist rank": pathway_rank(pair, "RIPTAC-like"),
-                "Score status": score_status(rankings[pair["pair_id"]]),
-            }),
+            **ranking_columns(rankings[pair["pair_id"]]),
+            "Spatial score": max(
+                (item["riptac_spatial_score"] for item in pair["assessments"]
+                 if item.get("riptac_spatial_score") is not None
+                 and (assessment_pathway == "All" or item["pathway"] == assessment_pathway)),
+                default=None,
+            ),
         }
         for pair in matches.values()
     ])
-    if not demo:
-        # Keep numeric controls visible so users can clear them after zero hits.
-        table = table.reindex(columns=(
-            "Target A", "Target B", "Pair ID", "Pathway", "Coverage",
-            *NUMERIC_RESULT_COLUMNS, "Score status",
-        ))
-        with filters:
-            table = filter_ranges(table, filter_key)
-        if selected_status:
-            table = table.loc[table["Score status"].isin(selected_status)]
+    # Keep numeric controls visible so users can clear them after zero hits.
+    table = table.reindex(columns=(
+        "Target A", "Target B", "Pair ID", "Pathway", "Coverage",
+        *NUMERIC_RESULT_COLUMNS,
+    ))
+    with filters:
+        table = filter_ranges(table, filter_key)
     if table.empty:
         st.info("No pairs match the current column filters.")
         return
@@ -411,45 +401,44 @@ def render_pairs(report, demo):
         "Export filtered pairs", table.to_csv(index=False),
         "dual-target-pairs.csv", "text/csv", key=f"{filter_key}:export",
     )
-    if not demo:
-        render_pathway_assessments(
-            [matches[key] for key in table["Pair ID"]], assessment_pathway, filter_key,
-        )
-        key = st.selectbox(
-            "Inspect a pair", table["Pair ID"].tolist(),
-            format_func=lambda key: pair_label(matches[key]),
-        )
-        pair = matches[key]
-        with st.expander("Explore pair evidence"):
-            dual_matches = pair.get("dual_degrader_matches", ())
-            if dual_matches:
-                st.markdown(f'**Dual-degrader matches** · {pair["shared_compounds"]}')
-                for compound in dual_matches:
-                    basis = {
-                        "curated_reference": "Curated evidence for both targets",
-                        "target_specific_measurements": "Degradation measurements for both targets",
-                    }.get(compound["evidence_basis"])
-                    st.write(compound["name"] + (f" · {basis}" if basis else ""))
-            for target in pair["targets"]:
-                count = target["compound_count"]
-                label = "degrader match" if count == 1 else "degrader matches"
-                st.markdown(f'**{target["gene"]}** · {count} {label}')
-                for compound in target.get("compound_evidence", ()):
-                    st.write(compound["name"])
-                    for measurement in compound["measurements"]:
-                        st.caption(measurement)
-            for assessment in pair["assessments"]:
-                orientation = (
-                    f'{assessment["anchor"]} → {assessment["effector"]}'
-                    if assessment.get("anchor") else ""
-                )
-                fields = [assessment["pathway"], orientation]
-                if assessment.get("rank"):
-                    fields.append(f'Shortlist rank {assessment["rank"]}')
-                if assessment.get("evidence_tier") is not None:
-                    fields.append(f'Evidence tier {assessment["evidence_tier"]}')
-                st.write(" · ".join(filter(None, fields)))
-                show_pair_evidence(assessment, report["cancer"])
+    render_pathway_assessments(
+        [matches[key] for key in table["Pair ID"]], assessment_pathway, filter_key,
+    )
+    key = st.selectbox(
+        "Inspect a pair", table["Pair ID"].tolist(),
+        format_func=lambda key: pair_label(matches[key]), key=f"{filter_key}:inspect",
+    )
+    pair = matches[key]
+    with st.expander("Explore pair evidence"):
+        dual_matches = pair.get("dual_degrader_matches", ())
+        if dual_matches:
+            st.markdown(f'**Dual-degrader matches** · {pair["shared_compounds"]}')
+            for compound in dual_matches:
+                basis = {
+                    "curated_reference": "Curated evidence for both targets",
+                    "target_specific_measurements": "Degradation measurements for both targets",
+                }.get(compound["evidence_basis"])
+                st.write(compound["name"] + (f" · {basis}" if basis else ""))
+        for target in pair["targets"]:
+            count = target["compound_count"]
+            label = "degrader match" if count == 1 else "degrader matches"
+            st.markdown(f'**{target["gene"]}** · {count} {label}')
+            for compound in target.get("compound_evidence", ()):
+                st.write(compound["name"])
+                for measurement in compound["measurements"]:
+                    st.caption(measurement)
+        for assessment in pair["assessments"]:
+            orientation = (
+                f'{assessment["anchor"]} → {assessment["effector"]}'
+                if assessment.get("anchor") else ""
+            )
+            fields = [assessment["pathway"], orientation]
+            if assessment.get("rank"):
+                fields.append(f'{assessment["pathway"]} shortlist rank {assessment["rank"]}')
+            if assessment.get("evidence_tier") is not None:
+                fields.append(f'Evidence tier {assessment["evidence_tier"]}')
+            st.write(" · ".join(filter(None, fields)))
+            show_pair_evidence(assessment, report["cancer"])
 
 
 def render_pathway_assessments(pairs, pathway, filter_key):
@@ -474,10 +463,14 @@ def render_pathway_assessments(pairs, pathway, filter_key):
         {
             "Pair ID": pair["pair_id"],
             "Pathway": item["pathway"],
-            "Shortlist rank": item["rank"],
+            "SL shortlist rank": item["rank"] if item["pathway"] == "SL" else None,
+            "RIPTAC-like shortlist rank": (
+                item["rank"] if item["pathway"] == "RIPTAC-like" else None
+            ),
             "Anchor": item["anchor"],
             "Effector": item["effector"],
             "Pair score": ranking_columns(item.get("ranking"))["Pair score"],
+            "Spatial score": item.get("riptac_spatial_score"),
             "Score status": score_status(item.get("ranking")),
         }
         for pair in pairs for item in pair["assessments"]
@@ -509,6 +502,9 @@ def show_pair_evidence(assessment, query_cancer):
     None
         Example display: "Median effector gene effect −0.85 · Dependency coverage 63%".
     """
+    for line in assessment.get("spatial_evidence_description", ()):
+        st.caption(line)
+
     # Show original observations and units rather than normalized components.
     interactions = assessment.get("interactions", ())
     if interactions:
@@ -752,7 +748,7 @@ def main():
             render_pairs(report, demo=False)
         if st.session_state.get("screen_started"):
             demo_panel = st.expander(
-                "Saved MEL demo", key="saved_demo", on_change="rerun",
+                "Saved melanoma demo", key="saved_demo", on_change="rerun",
             )
             if demo_panel.open:
                 with demo_panel:

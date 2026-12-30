@@ -3,7 +3,7 @@
 ## Objective
 
 Develop a functional computational demo within 20 days for researchers in research institutes and small biotechnology companies. Given a cancer type, identify target protein pairs (synthetic lethality or Regulated induced proximity targeting chimeras (RIPTAC)-like pairs) with acceptable preliminary target safety and existing individual molecular glues or proteolysis-targeting chimera (PROTACs) that could serve as starting materials for future conjugation research. Established dual-target compounds are reported for context, not prioritized as new opportunities. No novel glue design, synthesis or mandatory molecular docking is included.
-Future development may include spatial proximity, whole genome scan for synthetic lethality...
+Future development may include a whole-genome scan for synthetic lethality.
 
 ## Workflow
 
@@ -41,7 +41,8 @@ flowchart TD
 
     SP --> M["Merge eligible pairs"]
     EP --> M
-    M --> D["Search existing degraders"]
+    M --> M1["Evaluate eligible SL pair spatial evidence"]
+    M1 --> D["Search existing degraders"]
     D --> DC["Record target coverage and dual-degrader evidence"]
     DC --> Q["Score and rank eligible assessments"]
     Q --> Y["Report ranked pairs and safety exclusion counts"]
@@ -56,7 +57,7 @@ After resolving the cancer, read the [curated experimental pair table](../data/c
 
 The automated positive-pair search is available as a standalone tool. Screening reads the curated CSV directly. [Standalone search](literature_search.md#standalone-positive-pair-search)
 
-Send confirmed RIPTACs (`Y`) to the RIPTAC-like pathway and other pairs (`N`) to either selected pathway. In vitro SL observations use standard safety and rank at tier 1 with matched experimental DepMap evidence or tier 2 without it. Confirmed in vitro RIPTACs receive maximum spatial compatibility and a reserved shortlist place. They still require anchor safety clearance. They reach tier 1 if both targets pass specificity and dependency and stay at tier 2 if either check fails or is unavailable. Other curated pairs entering the RIPTAC-like pathway follow its usual role, spatial, and safety assessments. [RIPTAC-like biological tiers](RIPTAC_like_pairs.md#72-biological-tier-classification)
+Send confirmed RIPTACs (`Y`) to the RIPTAC-like pathway and other pairs (`N`) to either selected pathway. In vitro SL observations use standard safety and rank at tier 1 with matched experimental DepMap evidence or tier 2 without it. Confirmed in vitro RIPTACs receive a reserved shortlist place and use the same spatial evidence assessment as regular candidates. They still require anchor safety clearance. They reach tier 1 if both targets pass specificity and dependency and stay at tier 2 if either check fails or is unavailable. Other curated pairs entering the RIPTAC-like pathway follow its usual role, spatial, and safety assessments. [RIPTAC-like biological tiers](RIPTAC_like_pairs.md#72-biological-tier-classification)
 
 SL records and confirmed RIPTAC orientations with in vivo or higher evidence enter the eligible pool outside the computational limit. The ranking assigns full effect, evidence, and safety scores based on that evidence. Specificity and degrader suitability are still evaluated.
 
@@ -70,7 +71,7 @@ The implemented pathway takes an OncoTree cancer code and ranks candidate pairs 
 
 1. **Select the pools.** Xena supplies tumor and normal RNA expression. DepMap supplies gene dependency measurements. The Human Protein Atlas adds protein staining evidence for context. A separate blood–brain barrier (BBB) review flag marks genes that pass the alternate comparison after specified brain tissues are excluded.
 2. **Generate directed pairs.** Each pair contains two distinct proteins. An **orientation** assigns one protein as anchor and the other as effector. When both proteins qualify for both roles, the module considers both directions.
-3. **Rank the orientations.** Biological tiers reflect which roles each protein can support. HPA annotations show whether the proteins have an annotated cell compartment in common. DepMap co-expression measures how often both genes meet their RNA cutoffs in the same models. The joint measure also checks effector dependency in those models.
+3. **Rank the orientations.** Biological tiers reflect which roles each protein can support. Search local molecular proximity evidence first and use HPA overlap as a fallback. DepMap co-expression measures how often both genes meet their RNA cutoffs in the same models. The joint measure also checks effector dependency in those models.
 
 Run `python -m tools.riptac.candidates LUAD --limit 10` to produce a ranked JSON shortlist for review. The standalone command ends at the shortlist and records anchor safety as `not_run`. The web runner passes the shortlist to anchor safety screening. [RIPTAC-like module details](RIPTAC_like_pairs.md) · [Command-line options](cli.md#riptac-like-pair-generation)
 
@@ -91,6 +92,8 @@ Each target with at least one available baseline component can receive a normali
 Pass the ranked shortlist's `pairs` to `screen_riptac_safety()` before downstream lookup. The screen assesses the anchor in each supplied orientation and excludes that orientation only if its anchor has a genetic red flag. The same protein pair can advance through a reverse orientation if that direction was shortlisted and its anchor has no flag. The orientation carries its anchor's 0–10 safety score, or null when all anchor baseline components are unavailable. [RIPTAC-like safety screen](safety_checker.md#riptac-like-anchor-safety-screen)
 
 ### Merge eligible pairs
+
+Before degrader lookup, the UI annotates safety-eligible shortlisted SL pairs with the same molecular proximity score and HPA fallback used for RIPTAC-like pairs. The score and its evidence appear in the pair report. SL eligibility, shortlisting, and the weighted ranking continue to use their existing criteria.
 
 Group eligible SL pairs and RIPTAC-like orientations by cancer and unordered UniProt pair. Retain each pathway's records and safety assessments.
 
@@ -124,18 +127,11 @@ After safety screening and degrader lookup, score each eligible SL assessment an
 Interpolation method: $$ Score = \begin{cases} 5\times\frac{v-low}{mid-low}, & v \leq mid \\  5+5\times\frac{v-mid}{up-mid}, & v>mid \end{cases} $$
 Where v is synergy score, effector gene effects, median TPM, tumor coverage, healthy fold change, or systemic fold change value. Low, mid, up is lower, middle, upper bound of the reference value. For example, low, mid, and up is 0, 10, and 20, respectively when value is median TPM. We take the minimum score from the four criteria of cancer specificity as the final specificity score.
 
-Rank complete assessments first, then provisional assessments. A provisional score uses the weighted mean of the numeric components and records the weight assessed and all incomplete components. The Streamlit report uses the best assessment for the selected pathway and retains the other assessments in pair details. Novelty and conjugation findings are review annotations.
+Rank complete assessments first, then provisional assessments. A provisional score uses the weighted mean of the numeric components and records the weight assessed and all incomplete components. The Streamlit results table and pair export show the pair and spatial scores. The eligible pathway assessments table and assessment export show score status and separate SL and RIPTAC-like shortlist rank columns. Each assessment fills the rank for its own pathway. The pair table uses the best assessment for the selected pathway. Novelty and conjugation findings are review annotations.
 
 ## Candidate categories
 
 These categories describe how to interpret the search evidence. The UI reports `both`, `one`, `neither`, or `unknown` coverage, together with any shared-degrader evidence. All safety-eligible assessments enter scoring.
-
-| Category | Description                                                                                                     |
-| -------- | --------------------------------------------------------------------------------------------------------------- |
-| A        | Individual degraders (molecular glues, PROTACs, etc.) for both targets; no established dual degrader identified |
-| B        | Established reference with evidence that the same compound degraded both targets in the same experimental model |
-| C        | Degrader for only one target                                                                                    |
-| D        | No degrader identified for either target                                                                        |
 
 Report unknown coverage explicitly. Retain shared compound hits with separate-model evidence for review. Record prior combination and conjugation studies as research-maturity annotations. Store any evidence from a user-initiated search in its separate report.
 

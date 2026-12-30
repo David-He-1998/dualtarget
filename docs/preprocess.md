@@ -143,3 +143,54 @@ ratio. Changing which tissues are excluded, such as by passing
 the features stage to carry the updated data into `cancer_gene_features.parquet`.
 
 See the [screening design](RIPTAC_like_pairs.md) for field definitions and interpretation of the evidence.
+
+## Offline molecular evidence build
+
+With the gene crosswalk built, run the spatial preprocessor from the project root.
+
+```sh
+python -m tools.spatial_data_preprocess
+```
+
+Place the three `Human_cell_map_*.txt` exports, `xlinkdb-output.txt`,
+`IntAct_human.zip`, and `psi-mi.obo` in `data/raw/`.
+Keep the ontology snapshot with the raw input files. The preprocessor reads the
+IntAct member `human.txt` sequentially from the ZIP. It resolves experimental
+method families from the PSI-MI hierarchy and records the ontology checksum and
+archive-member date in the audit. The command supports `--raw-dir`, `--output-dir`,
+`--bioid-bfdr`, `--minimum-shared-baits`, `--moderate-similarity`, and
+`--strong-similarity`. [PSI-MI ontology](https://github.com/HUPO-PSI/psi-mi-CV/blob/master/psi-mi.obo)
+
+`spatial_evidence.sqlite` contains indexed evidence keyed by unordered UniProt
+pair, source protein coverage, significant directed BioID edges, source status,
+and identifier issues. Evidence retains source endpoint order and identifiers,
+including available isoform suffixes. Read the evidence detail payload with
+`tools.spatial_data_preprocess.decode_details()`. Human Cell Map uses significant binary
+edges for the inverse-frequency-weighted fingerprints. The XLinkDB export's
+structural site confidence stays in the evidence details. Its cross-links with
+incomplete identification confidence use the uncertain-context category.
+IntAct FRET/BRET without explicit baseline cellular context also stays available
+for review. [Human Cell Map](https://cell-map.org/explore/reports/) · [XLinkDB export and confidence documentation](https://xlinkdb.gs.washington.edu/xlinkdb/Help.php)
+
+`spatial_preprocessing_audit.json` records per-source coverage, duplicates,
+identifier issues, and failures. The curated coverage check counts distinct pairs,
+reports additional proximity evidence among pairs with specific or broad HPA
+overlap, and includes AR–BRD4 independently of the anchor rules. Bartolec S01
+and the XL-MS overlap comparison are deferred for this build.
+
+The runtime searches molecular evidence first and applies the
+HPA baseline when no eligible molecular proximity evidence is retrieved.
+Include `spatial_evidence.sqlite` in the Streamlit data bundle to enable it.
+The preprocessing command above builds the local index and coverage audit.
+
+### LuTHy reference benchmark
+
+Place `MSB-14-e8071-s003.xlsx`, `MSB-14-e8071-s004.xlsx`, and `MSB-14-e8071-s005.xlsx` in `data/raw/` and run from the project root.
+
+```sh
+python -m tests.spatial.evaluate_msb_reference
+```
+
+Use complete records when assigning benchmark labels. For `s003`, positive rowsrequire both direction results to be positive and all columns before L to be populated. Negative rows in `s003` and `s004` require both directions to be negative and all columns through the direction B result to be populated. In`s005`, LuTHy, BRET, and LuC must agree, and all columns before L must be populated. The benchmark scores the complete candidate list, including rows that receive no reference label. It merges reversed pairs and aliases using UniProt IDs when both endpoints resolve.
+
+The CSVs use the label `negative` for all three workbooks and retain the source sheet and row. Interpret `s003` and `s005` negatives as assay non-detections and `s004` negatives as random-reference controls. Ambiguous mappings and same-accession pairs remain visible with their assessment status. A second molecular hit field excludes records indexed under the LuTHy study's DOI or PMID. The command writes [reference pairs](../data/msb_e8071_reference_pairs.csv), [pair-level results](../data/msb_e8071_proximity_results.csv), and a [summary](../data/msb_e8071_proximity_summary.json) in `data/`.

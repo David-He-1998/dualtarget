@@ -258,6 +258,18 @@ class XenaSpecificityTests(unittest.TestCase):
                      ("ensembl_id", "==", GENE)],
         )
 
+    def test_current_healthy_cutoff_applies_to_old_preprocessing(self):
+        """Use 2× on old tables and respect a caller's explicit override."""
+        audit = json.dumps({"thresholds": CRITERIA})
+        row = xena_row(healthy_fold_change=2)
+        for threshold, expected in ((None, True), ({"healthy_fold": 4}, False)):
+            with self.subTest(threshold=threshold):
+                with patch.object(Path, "read_text", side_effect=[audit, json.dumps(COHORT_MAP)]):
+                    with patch("tools.specificity.xena.pd.read_parquet",
+                               return_value=pd.DataFrame([row])):
+                        result = load_specificity("LUAD", DATA_DIR, thresholds=threshold)
+                self.assertEqual(result["is_specific"].tolist(), [expected])
+
     def test_missing_target_or_cohort_returns_unknown(self):
         """Report missing identifiers and unavailable cohort rows."""
         missing_id = assess_specificity({}, CANCER, DATA_DIR)

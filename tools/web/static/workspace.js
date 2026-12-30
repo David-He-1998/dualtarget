@@ -87,6 +87,13 @@ function showDetail(pair) {
     safety.append(element("p", [label, score, item.status].filter(Boolean).join(" · "), "muted"));
   }
   content.append(safety);
+  const descriptions = new Set(pair.assessments.flatMap(item => item.spatial_evidence_description ?? []));
+  if (descriptions.size) {
+    const spatial = element("section", undefined, "detail-card");
+    spatial.append(element("h3", "Spatial evidence"));
+    for (const line of descriptions) spatial.append(element("p", line, "muted"));
+    content.append(spatial);
+  }
   $("pair-detail").showModal();
 }
 
@@ -134,6 +141,10 @@ function pairRow(pair) {
   } else {
     safety.textContent = "—";
   }
+
+  const scores = pair.assessments.map(item => item.riptac_spatial_score)
+    .filter(score => Number.isFinite(score));
+  row.insertCell().textContent = scores.length ? Math.max(...scores) + " / 10" : "—";
 
   const arrow = element("button", "›", "arrow");
   arrow.type = "button";

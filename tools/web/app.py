@@ -41,6 +41,73 @@ DATA_GROUPS = {
 }
 
 
+def describe_spatial_evidence(entry):
+    """Summarize the spatial assessment for the pair details view.
+
+    Parameters
+    ----------
+    entry : dict
+        Scored SL or RIPTAC-like record from run_screen().
+
+    Returns
+    -------
+    list of str
+        Example: ["Spatial compatibility 1/10 · HPA fallback · Nucleoplasm"].
+    """
+    score = entry.get("riptac_spatial_score")
+    if score is None:
+        return []
+    labels = {
+        "xlms_baseline": "high-confidence baseline XL-MS",
+        "xlms_context_uncertain": "experimental XL-MS with uncertain context or confidence",
+        "fret_bret_baseline": "baseline cellular FRET/BRET",
+        "direct_bioid": "direct BioID/TurboID",
+        "direct_binding": "experimental direct binding",
+        "y2h": "yeast two-hybrid",
+        "shared_bioid_strong": "strong shared BioID neighborhood",
+        "shared_bioid_moderate": "moderate shared BioID neighborhood",
+        "affinity": "experimental physical association",
+        "HPA": "HPA fallback",
+    }
+    kind = entry.get("best_proximity_evidence")
+    lines = [f"Spatial compatibility {score}/10 · {labels.get(kind, 'no qualifying evidence')}"]
+    hpa = entry.get("hpa_fallback")
+    if hpa:
+        status = hpa.get("spatial_match")
+        if status == "shared_compartment":
+            lines.append("HPA shared compartments · " + ", ".join(hpa["shared_compartments"]))
+        elif status == "broad_overlap":
+            lines.append("HPA broad overlap · " + ", ".join(hpa["broad_compartments"]))
+        elif status == "no_observed_overlap":
+            lines.append("HPA annotated both proteins without an observed overlap")
+        else:
+            lines.append("HPA localization coverage is insufficient")
+    if kind and kind.startswith("shared_bioid_"):
+        baits = entry.get("shared_bait_count")
+        similarity = entry.get("neighborhood_similarity")
+        if baits is not None and similarity is not None:
+            lines.append(f"Shared BioID baits {baits} · weighted cosine similarity {similarity:.2f}")
+    record_count = len(entry.get("proximity_evidence_ids") or ())
+    if record_count:
+        lines.append(f"Eligible pair-level experimental records · {record_count}")
+    names = {"human_cell_map": "Human Cell Map", "intact": "IntAct", "xlinkdb": "XLinkDB"}
+    statuses = {
+        "positive_evidence_retrieved": "support retrieved",
+        "no_evidence_retrieved": "no eligible evidence retrieved",
+        "protein_not_covered": "incomplete protein coverage",
+        "missing_index": "index unavailable",
+        "missing_inputs": "source unavailable",
+        "processing_failure": "processing failure",
+    }
+    sources = entry.get("spatial_source_status") or {}
+    if sources:
+        lines.append(" · ".join(
+            f"{names.get(source, source)} {statuses.get(status, status)}"
+            for source, status in sources.items()
+        ))
+    return lines
+
+
 def summarize_pair(pair, compounds, lookups=None):
     """Extract the fields needed to browse a pair.
 
@@ -107,6 +174,9 @@ def summarize_pair(pair, compounds, lookups=None):
                 "safety_basis": safety.get("basis"),
                 "median_gene_effect": effector.get("median_gene_effect"),
                 "dependency_coverage": effector.get("dependency_coverage"),
+                "riptac_spatial_score": entry.get("riptac_spatial_score"),
+                "best_proximity_evidence": entry.get("best_proximity_evidence"),
+                "spatial_evidence_description": describe_spatial_evidence(entry),
             })
 
     # Keep the browser summary bounded to the first five matched compounds.

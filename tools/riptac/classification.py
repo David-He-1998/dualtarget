@@ -41,7 +41,9 @@ def biological_rank_key(pair):
         Example: (2, False, -2, -3.5, -6.0, -0.9).
     """
     anchor = pair["anchor"]
-    spatial = pair["spatial"]["spatial_score"]
+    spatial = pair.get("riptac_spatial_score")
+    if "riptac_spatial_score" not in pair:
+        spatial = (pair.get("spatial") or {}).get("spatial_score")
     # Numeric scores are ordered ahead of unavailable evidence.
     return (
         pair["biological_tier"],

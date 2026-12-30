@@ -2,8 +2,32 @@
 
 from collections import Counter, defaultdict
 import json
+import re
 
-from .idmap import resolve_gene
+from .idmap import _UNIPROT_ACCESSION, resolve_gene
+
+
+def split_uniprot(value):
+    """Parse a source-declared UniProt accession and its optional isoform.
+
+    Parameters
+    ----------
+    value : str
+        Accession obtained from a source field that declares UniProt IDs.
+
+    Returns
+    -------
+    tuple or None
+        Example: ("P10275", "P10275-2").
+    """
+    # Source prefixes are distinct from the accession namespace.
+    value = value.strip().upper().removeprefix("UNIPROTKB:")
+    base, separator, suffix = value.partition("-")
+    if _UNIPROT_ACCESSION.fullmatch(base) and (
+        not separator or re.fullmatch(r"[1-9]\d*", suffix)
+    ):
+        return base, value if separator else None
+    return None
 
 
 def resolve_targets(identifiers):

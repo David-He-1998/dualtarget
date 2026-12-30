@@ -87,13 +87,14 @@ Both safety screens accept an optional `phewas` configuration. `tools/safety/phe
 
 | Stage | Entry points | Data passed to the next stage |
 | --- | --- | --- |
-| Preprocessing | `preprocess_expression()`, `preprocess_dependency()` | Local Parquet tables with RNA expression, dependency, and related cohort evidence. Parquet is a column-oriented file format. |
-| Gene assessment | `assess_specificity()`, `assess_dependency()`, `assess_protein_expression()`, `build_specificity_features()`, `build_protein_features()` | Gene-level features with nullable decisions. A null decision means the required evidence was unavailable or insufficient. |
-| Candidate generation | `identify_anchors()`, `identify_effectors()`, `generate_riptac_pairs()`, `classify_riptac_tier()` | Directed records linking a tumor-specific anchor to a distinct protein with measured cancer dependency. |
-| Pair assessment and ranking | `assess_spatial_codistribution()`, `assess_coexpression()`, `rank_riptac_pairs()` | Ranked orientations with shared cell compartments and model coverage. Model coverage reports the fraction of evaluable laboratory models that meet the relevant cutoffs. The joint measure requires both RNA values and a measured effector gene effect. |
-| Anchor safety screening | `tools.safety.screen.screen_riptac_safety(orientations, disease=None)` | Eligible and excluded orientations with anchor assessments, nullable 0–10 anchor-derived safety scores, and exclusion reasons. Only anchor red flags exclude an orientation. |
+| Preprocessing | `preprocess_expression()`, `preprocess_dependency()`, `tools.spatial_data_preprocess.preprocess()` | Cohort Parquet tables for expression and dependency, plus a local SQLite proximity index built from Human Cell Map, IntAct, and XLinkDB. |
+| Gene assessment | `assess_specificity()`, `assess_dependency()`, `assess_protein_expression()`, `build_specificity_features()`, `build_protein_features()` | Gene-level features with nullable decisions and a default matched-healthy fold-change cutoff of 2×. A null decision means the required evidence was unavailable or insufficient. |
+| Candidate generation | `identify_anchors()`, `identify_effectors()`, `generate_riptac_pairs()`, `classify_riptac_tier()` | Directed anchor–effector orientations. Each record has an unordered UniProt `pair_id` for evidence lookup and an ordered `orientation_id` for ranking. |
+| Spatial assessment | `tools.spatial.molecular.MolecularEvidence`, `assess_spatial_codistribution()` | The strongest eligible molecular evidence supplies the 0–10 `riptac_spatial_score`. When molecular evidence is unavailable, exact or broad HPA overlap supplies a score of 1. The record retains the strongest evidence category, evidence IDs, source status, and the HPA assessment when used. |
+| Model evidence and shortlist | `assess_coexpression()`, `rank_riptac_pairs()` | Orientations ranked by biological tier and spatial score, followed by the remaining discovery criteria. Model co-expression reports how often both RNA measurements meet their cutoffs. Joint coverage also requires a measured effector gene effect that meets its dependency cutoff. |
+| Anchor safety screening | `tools.safety.screen.screen_riptac_safety(orientations, disease=None, *, phewas=None)` | `eligible_orientations` and `excluded_orientations`. Standard orientations carry the anchor assessment, a nullable 0–10 safety score, and an exclusion reason when the anchor has a red flag. An orientation marked `curated_direct_eligible` advances with a literature-based safety score of 10. |
 
-The ranked report includes pool sizes, the count of orientations considered, and the returned shortlist. It sets `anchor_safety_status` to `not_run`. Pass its `pairs` list to the anchor safety screen as a separate step. [Module contracts](RIPTAC_like_pairs.md#74-module-inputs-and-outputs) · [CLI](cli.md#riptac-like-pair-generation)
+The ranked report includes pool sizes, the count of orientations considered, and the shortlist, including reserved curated placements. It sets `anchor_safety_status` to `not_run` and passes its `pairs` list to the separate anchor safety step. [Module contracts](RIPTAC_like_pairs.md#74-module-inputs-and-outputs) · [Spatial scoring](RIPTAC_like_pairs.md#61-molecular-proximity-and-hpa-fallback) · [CLI](cli.md#riptac-like-pair-generation)
 
 ### Implemented eligible-pair merge and degrader search
 
@@ -269,6 +270,7 @@ dualtarget/
     identifiers.py        # Scanner-facing target resolution
     idmap.py              # Shared protein and disease resolver
     data_processors.py    # Preprocessing stages and CLI
+    spatial_data_preprocess.py # Offline molecular evidence and coverage audit
     data_preprocess.py    # Existing inventory entry point
     adapters/
       safety.py           # Existing scanner-facing safety import
@@ -295,6 +297,7 @@ dualtarget/
     spatial/
       localization.py
       coexpression.py
+      molecular.py        # Molecular evidence lookup and HPA fallback scoring
     safety/
       fetch_genetics.py   # Source queries and normalization
       phewas.py           # Supplemental burden sources and association scores
@@ -313,7 +316,7 @@ dualtarget/
       cloud_data.py
       jobs.py
       launch_local.py      # Local Streamlit launcher
-      mel_demo.json        # Saved MEL demo
+      mel_demo.json        # Saved SKCM screen using the live report schema
       requirements.txt    # Streamlit dependencies
       streamlit_app.py    # Streamlit deployment setup
   tests/
@@ -346,6 +349,9 @@ dualtarget/
     spatial/
       __init__.py
       test_spatial.py
+      test_molecular.py
+      test_spatial_data_preprocess.py
+      evaluate_msb_reference.py # Standalone LuTHy reference benchmark
     riptac/
       __init__.py
       test_candidates.py
