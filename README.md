@@ -33,7 +33,7 @@ The **startup melanoma demo** works immediately after installing the dependencie
 
 Once the required files are present, use **Run screen** in the sidebar and the **Conjugation review** tab for selected fully covered pairs. The earlier HTML draft is still available via `python -m tools.web.app`.
 
-The Streamlit pair report shows how many candidates each selected pathway found and sent to safety screening. It sorts eligible pairs by their weighted score, with complete scores ahead of provisional ones. Use the **Pathway** filter to rank by SL or RIPTAC-like assessments. The shortlist rank columns show the original order before safety screening. [Scoring rules](docs/workflow.md#pair-scoring)
+The Streamlit pair report shows how many candidates each selected pathway found and sent to safety screening. It sorts eligible pairs by their weighted score, with complete scores ahead of provisional ones. Use the **Pathway** filter to rank by SL or RIPTAC-like assessments. The pathway assessments table and its CSV show separate SL and RIPTAC-like shortlist ranks from before safety screening. [Scoring rules](docs/workflow.md#pair-scoring)
 
 The screen also reads the optional curated experimental pair table in the active data folder. In **Explore pair evidence**, dual-degrader matches appear first. Curated assessments show the reported cancer subtype, your resolved query cancer, the experimental evidence level, and a link to the source. [Curated evidence rules](docs/workflow.md#curated-experimental-pair-evidence)
 

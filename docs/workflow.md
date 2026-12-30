@@ -127,7 +127,7 @@ After safety screening and degrader lookup, score each eligible SL assessment an
 Interpolation method: $$ Score = \begin{cases} 5\times\frac{v-low}{mid-low}, & v \leq mid \\  5+5\times\frac{v-mid}{up-mid}, & v>mid \end{cases} $$
 Where v is synergy score, effector gene effects, median TPM, tumor coverage, healthy fold change, or systemic fold change value. Low, mid, up is lower, middle, upper bound of the reference value. For example, low, mid, and up is 0, 10, and 20, respectively when value is median TPM. We take the minimum score from the four criteria of cancer specificity as the final specificity score.
 
-Rank complete assessments first, then provisional assessments. A provisional score uses the weighted mean of the numeric components and records the weight assessed and all incomplete components. The Streamlit results table and pair export show the pair and spatial scores. The eligible pathway assessments table and assessment export show score status for each assessment. The pair table uses the best assessment for the selected pathway. Novelty and conjugation findings are review annotations.
+Rank complete assessments first, then provisional assessments. A provisional score uses the weighted mean of the numeric components and records the weight assessed and all incomplete components. The Streamlit results table and pair export show the pair and spatial scores. The eligible pathway assessments table and assessment export show score status and separate SL and RIPTAC-like shortlist rank columns. Each assessment fills the rank for its own pathway. The pair table uses the best assessment for the selected pathway. Novelty and conjugation findings are review annotations.
 
 ## Candidate categories
 

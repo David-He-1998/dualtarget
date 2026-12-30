@@ -46,7 +46,7 @@ ALLOWED = REQUIRED["both"] | {
 COVERAGE = {"both": "Both targets", "one": "One target", "neither": "Neither", "unknown": "Unknown"}
 NUMERIC_RESULT_COLUMNS = (
     "Pair score", "Spatial score", "Effect strength", "Safety", "Specificity",
-    "Compound suitability", "SL shortlist rank", "RIPTAC-like shortlist rank",
+    "Compound suitability",
 )
 
 
@@ -310,9 +310,8 @@ def render_pairs(report, demo):
             "- **Score status** in the pathway assessments is Complete when all evidence is available, Provisional "
             "when a score uses incomplete evidence, and Unavailable when nothing can be scored. "
             "Complete assessments rank first.\n"
-            "- **SL shortlist rank** and **RIPTAC-like shortlist rank** are the original "
-            "positions before safety screening. For a pair with two orientations, "
-            "the RIPTAC-like column shows the better shortlist position."
+            "- **SL shortlist rank** and **RIPTAC-like shortlist rank** in the pathway "
+            "assessments show each assessment's original position before safety screening."
         )
 
     filter_key = "demo" if demo else st.session_state.get("active_screen_id", "live")
@@ -384,8 +383,6 @@ def render_pairs(report, demo):
                  and (assessment_pathway == "All" or item["pathway"] == assessment_pathway)),
                 default=None,
             ),
-            "SL shortlist rank": pathway_rank(pair, "SL"),
-            "RIPTAC-like shortlist rank": pathway_rank(pair, "RIPTAC-like"),
         }
         for pair in matches.values()
     ])
@@ -437,7 +434,7 @@ def render_pairs(report, demo):
             )
             fields = [assessment["pathway"], orientation]
             if assessment.get("rank"):
-                fields.append(f'Shortlist rank {assessment["rank"]}')
+                fields.append(f'{assessment["pathway"]} shortlist rank {assessment["rank"]}')
             if assessment.get("evidence_tier") is not None:
                 fields.append(f'Evidence tier {assessment["evidence_tier"]}')
             st.write(" · ".join(filter(None, fields)))
@@ -466,7 +463,10 @@ def render_pathway_assessments(pairs, pathway, filter_key):
         {
             "Pair ID": pair["pair_id"],
             "Pathway": item["pathway"],
-            "Shortlist rank": item["rank"],
+            "SL shortlist rank": item["rank"] if item["pathway"] == "SL" else None,
+            "RIPTAC-like shortlist rank": (
+                item["rank"] if item["pathway"] == "RIPTAC-like" else None
+            ),
             "Anchor": item["anchor"],
             "Effector": item["effector"],
             "Pair score": ranking_columns(item.get("ranking"))["Pair score"],
