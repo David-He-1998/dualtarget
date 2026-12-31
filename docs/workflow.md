@@ -101,7 +101,7 @@ Group eligible SL pairs and RIPTAC-like orientations by cancer and unordered Uni
 
 Search local MolGlueDB and TPDdb exports and the [curated dual-target table](../data/dual_target_degraders.csv) for both proteins in each eligible pair. Report per-target compound matches, pair coverage, and evidence for any shared degrader. [Degrader search guide](degrader_search.md)
 
-### Optional degrader conjugation review
+### Optional degrader conjugation review (Explorative)
 
 After reading the pair report, users can select fully covered pairs in the Streamlit **Conjugation review** tab or pass their `pair_id` values to the standalone CLI with a saved degrader report. The review produces separate evidence with linked reaction passages from original papers and patents, plus structural reaction leads. Scores and rank order are determined before this optional review. [Literature search guide](literature_search.md)
 
