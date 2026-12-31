@@ -194,7 +194,7 @@ def render_screen(jobs, data_dir, busy, local_mode):
     )
     missing = sorted(name for name in REQUIRED[pathway] if not (data_dir / name).is_file())
     cancer = st.sidebar.text_input(
-        "Cancer name or OncoTree code", placeholder="MEL", max_chars=100,
+        "OncoTree code", placeholder="LUAD", max_chars=100,
         key="screen_cancer", disabled=busy, on_change=clear_screen_error,
     ).strip()
     broad = None
@@ -247,7 +247,7 @@ def render_screen(jobs, data_dir, busy, local_mode):
     )
     if run or resize:
         if not cancer:
-            st.sidebar.error("Enter a cancer name or OncoTree code.")
+            st.sidebar.error("Enter an OncoTree code.")
         else:
             submit(jobs, "screen", {"cancer": cancer, "pathway": pathway, "limit": limit})
 

@@ -379,7 +379,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 pathway = request.get("pathway")
                 limit = request.get("limit")
                 if not isinstance(cancer, str) or not 1 <= len(cancer.strip()) <= 100:
-                    raise ValueError("Enter a cancer name or OncoTree code.")
+                    raise ValueError("Enter an OncoTree code.")
                 if pathway not in ("SL", "RIPTAC-like", "both"):
                     raise ValueError("Choose a discovery pathway.")
                 if type(limit) is not int or not 1 <= limit <= MAX_CANDIDATES:

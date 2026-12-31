@@ -46,8 +46,7 @@ flowchart TD
     D --> DC["Record target coverage and dual-degrader evidence"]
     DC --> Q["Score and rank eligible assessments"]
     Q --> Y["Report ranked pairs and safety exclusion counts"]
-    Y -.-> CR["Select fully covered pairs"]
-    CR --> REVIEW["Run optional conjugation review"]
+    Y -.-> REVIEW["Explorative: optional conjugation review"]
     REVIEW --> OUT["Separate reaction evidence report"]
 ```
 
@@ -121,7 +120,7 @@ After safety screening and degrader lookup, score each eligible SL assessment an
 - **Biological effect strength.** For SL, take the median compatible normalized genetic interaction score within each cancer-matched model, then the median across models. Interpolate interaction scores of 0, −0.5, and −1.5 to 0, 5, and 10. For RIPTAC-like, map median effector gene effects of 0, −0.5, and −1.0 to 0, 5, and 10. Interpolate between anchors and clip at the endpoints.
 - **Evidence tier.** Map SL cancer-context tiers 1–6 to 10, 8, 6, 4, 2, and 0. Leave tier 6 unscored if the fallback association lookup was unresolved. Map RIPTAC-like biological tiers 1–3 to 10, 5, and 0 and carry forward provisional tier status.
 - **Target safety.** Use the existing SL pair or RIPTAC-like anchor safety score and carry forward its evidence status.
-- **Cancer specificity.** For each required target, take the lowest score across median TPM, tumor coverage, healthy fold change, and full systemic fold change. The 0-point anchors are 0 TPM, 0% coverage, 1× healthy fold change, and 1× systemic fold change. The 5-point anchors are 10 TPM, 50%, 4×, and 2×. The 10-point anchors are 20 TPM, 90%, 8×, and 4×. Interpolate between anchors and clip at the endpoints. SL uses the lower of the two target scores. RIPTAC-like uses the anchor score. A required target with unknown specificity leaves the component unscored.
+- **Cancer specificity.** For each required target, take the lowest score across median TPM, tumor coverage, matched-healthy fold change, and full systemic fold change. The 0-point anchors are 0 TPM, 0% coverage, and 1× for both fold changes. The 5-point anchors are 10 TPM, 50% coverage, and 2× for both fold changes. The 10-point anchors are 20 TPM, 90% coverage, 8× matched-healthy fold change, and 4× systemic fold change. Interpolate between anchors and clip at the endpoints. SL uses the lower of the two target scores. RIPTAC-like uses the anchor score. A required target with unknown specificity leaves the component unscored.
 - **Degrader suitability.** For each target, award the best catalog match 3 points, or 6 for a referenced curated degradation assay, or 8 for qualifying target-specific quantitative degradation evidence. Add 2 if that compound has a recorded SMILES. Average both target scores. A completed lookup without a match gives 0 for that target. An incomplete search without a match leaves the component unscored. Missing activity exports make the component provisional if they could improve the current best match.
 
 Interpolation method: $$ Score = \begin{cases} 5\times\frac{v-low}{mid-low}, & v \leq mid \\  5+5\times\frac{v-mid}{up-mid}, & v>mid \end{cases} $$

@@ -108,7 +108,7 @@
     <p class="muted">The screening host runs discovery, safety assessment, and degrader lookup.</p>
     <form id="screen-form">
       <div class="screen-fields">
-        <label>Cancer name or OncoTree code<input type="text" placeholder="e.g. MEL" id="cancer-input" maxlength="100" required></label>
+        <label>OncoTree code<input type="text" placeholder="e.g. LUAD" id="cancer-input" maxlength="100" required></label>
         <label>Discovery pathway<select id="screen-pathway"><option value="both">Both pathways</option><option value="SL">Synthetic lethality</option><option value="RIPTAC-like">RIPTAC-like</option></select></label>
         <label>Candidates sent to safety per pathway<input type="number" id="screen-limit" value="20" min="1" max="50" required></label>
       </div>

@@ -1,6 +1,6 @@
 # Cancer and cell-model resolution
 
-This stage resolves a user-entered cancer name or OncoTree code and selects its DepMap cell models. Its output supplies the disease scope and cell-line context for [pair evidence retrieval](SL_pair.md).
+Enter an OncoTree code such as `LUAD` in the screening form. Cancer resolution selects the matching DepMap cell models and supplies the disease scope and cell-line context for [pair evidence retrieval](SL_pair.md). Although some cancer names will be automatically handled by UI, it is recommended to use OncoTree code to avoid ambiguous cancer query.
 
 ## Inputs and handoff
 

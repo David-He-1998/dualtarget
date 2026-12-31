@@ -8,6 +8,7 @@ from tools.degrader_search.degraders import (
     ACTIVITY_BY_MODALITY,
     TPD_MODALITIES,
 )
+from tools.specificity.xena import HEALTHY_FOLD
 
 
 COMPONENTS = {
@@ -20,7 +21,7 @@ COMPONENTS = {
 SPECIFICITY_ANCHORS = {
     "tumor_median_tpm": (0, 10, 20),
     "tumor_coverage": (0, 0.5, 0.9),
-    "healthy_fold_change": (1, 4, 8),
+    "healthy_fold_change": (1, HEALTHY_FOLD, 8),
     "systemic_fold_change": (1, 2, 4),
 }
 SL_TIERS = {1: 10, 2: 8, 3: 6, 4: 4, 5: 2, 6: 0}

@@ -247,7 +247,7 @@ def discover_candidates(request, data_dir, progress, limit):
             )
             message += (
                 f"\n\nFor {scope}, try {labels}. Enter the suggested OncoTree code "
-                "in Cancer name or OncoTree code and select Run screen."
+                "in the OncoTree code field and select Run screen."
             )
         warnings.append(message)
 

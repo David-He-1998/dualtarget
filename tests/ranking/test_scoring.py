@@ -26,7 +26,7 @@ class PairScoreTest(unittest.TestCase):
                 "is_specific": True,
                 "tumor_median_tpm": 10,
                 "tumor_coverage": 0.5,
-                "healthy_fold_change": 4,
+                "healthy_fold_change": 2,
                 "systemic_fold_change": 2,
             },
             "effector": {"median_gene_effect": -0.5},
